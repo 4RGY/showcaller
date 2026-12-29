@@ -172,11 +172,14 @@ export async function runShowcallerAgent(input: AgentRunInput): Promise<AgentRun
 
   const store = await getRawSnapshot(wsId, bId);
   const campaign = store.campaigns.find((c) => c.id === input.campaignId) ?? store.campaigns[0];
+  const conversation =
+    store.conversations.find((c) => c.id === input.conversationId) ?? store.conversations[0];
+  const activeConversationId = conversation?.id ?? input.conversationId;
 
   const userMsg = await addConversationMessage({
     workspaceId: wsId,
     brandId: bId,
-    conversationId: input.conversationId,
+    conversationId: activeConversationId,
     senderType: "USER",
     senderName: input.actorName,
     senderRole: primaryRole,
@@ -317,9 +320,37 @@ export async function runShowcallerAgent(input: AgentRunInput): Promise<AgentRun
     );
 
     const product =
+      store.products.find((p) => lower.includes(p.name.toLowerCase())) ??
       store.products.find((p) => p.name.toLowerCase().includes(extracted.productQuery.toLowerCase())) ??
       store.products[0];
 
+    if (!product) {
+      subtasks.push({
+        id: "st-1",
+        label: "Katalog produk masih kosong",
+        status: "WAITING_HUMAN",
+      });
+      toolCalls.push({
+        toolName: "get_product_catalog",
+        input: { brandId: store.brand.id },
+        outputSummary: "0 produk ditemukan di katalog brand.",
+        status: "WAITING_APPROVAL",
+        durationMs: 3,
+      });
+      hitlGateStatus = "WAITING_CLARIFICATION";
+      actionCards.push({
+        id: `card-${nanoid(6)}`,
+        kind: "HITL_GATE",
+        title: "Katalog Produk Masih Kosong",
+        statusLabel: "BUTUH DATA KATALOG",
+        tone: "warn",
+        details: [
+          "Showcaller tidak pernah mengarang harga, HPP, atau stok.",
+          "Tambahkan produk pertama di menu Brand & Katalog sebelum menyusun promo.",
+        ],
+      });
+      deterministicReply = `Katalog produk ${store.brand.name} masih kosong. Buka menu Brand & Katalog untuk menambahkan minimal satu produk (harga jual, HPP, stok, dan kapasitas per hari), lalu kirim ulang brief Anda.`;
+    } else {
     subtasks.push({ id: "st-1", label: "Ambil profil brand dan katalog terverifikasi", status: "COMPLETED" });
     toolCalls.push({
       toolName: "get_brand_profile",
@@ -528,6 +559,7 @@ export async function runShowcallerAgent(input: AgentRunInput): Promise<AgentRun
             : `Skema promo lolos seluruh guardrail (${fmtPercent(marginRes.marginPersen)} margin, ${stockRes.totalKebutuhanUnit} unit aman). Draft rencana, copy multi-channel, design brief 4:5, dan draft landing page siap dilanjutkan ke produksi dan approval.`;
       }
     }
+    }
   }
 
   const geminiOut = await optionalGeminiNarrate(
@@ -562,7 +594,7 @@ export async function runShowcallerAgent(input: AgentRunInput): Promise<AgentRun
   const agentMessage = await addConversationMessage({
     workspaceId: wsId,
     brandId: bId,
-    conversationId: input.conversationId,
+    conversationId: activeConversationId,
     senderType: "AGENT",
     senderName: "Showcaller",
     senderRole: null,

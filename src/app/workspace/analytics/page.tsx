@@ -45,11 +45,16 @@ export default function AnalyticsPage() {
     return rows.reduce((acc, r) => acc + (r[key] ?? 0), 0);
   };
 
+  const maxClicks = Math.max(
+    1,
+    ...snapshot.metricSnapshots.map((m) => m.clicks ?? 0)
+  );
+
   return (
     <div className="p-6 max-w-5xl space-y-6">
       <div className="border-b border-border pb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-bold">Analytics, Simulasi 7 Hari & Iterasi</h1>
+          <h1 className="text-lg font-bold">Analytics, Simulasi 7 Hari &amp; Iterasi</h1>
           <p className="text-xs text-muted-foreground">
             Metrik yang belum tersedia dari API platform ditulis &quot;Tidak tersedia&quot;, bukan 0. Data simulasi selalu berlabel eksplisit.
           </p>
@@ -80,38 +85,106 @@ export default function AnalyticsPage() {
         </div>
       )}
 
+      {/* Editorial stat rows separated by hairlines (Square style, anti-slop) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="rounded border border-border bg-surface p-4 space-y-2 text-xs tabular-nums">
-          <div className="flex justify-between">
+        <div className="rounded border border-border bg-surface p-4 space-y-3 text-xs tabular-nums">
+          <div className="flex justify-between items-center border-b border-border pb-2">
             <span className="font-semibold text-sm">Instagram</span>
             <span className="font-mono px-2 py-0.5 rounded border border-border bg-background">
               {hasSnapshots ? "SIMULASI" : "BELUM TERSEDIA"}
             </span>
           </div>
-          <p>Impresi: <span className="font-mono font-semibold">{fmtNum(sumField(igSnaps, "impressions"))}</span></p>
-          <p>Klik: <span className="font-mono font-semibold">{fmtNum(sumField(igSnaps, "clicks"))}</span></p>
-          <p>Leads Simulasi: <span className="font-mono font-semibold">{fmtNum(sumField(igSnaps, "leadsCount"))}</span></p>
-          <p>Estimasi Spend: <span className="font-mono font-semibold">{fmtIdr(sumField(igSnaps, "spendIdr"))}</span></p>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <p className="text-muted-foreground uppercase font-mono">Impresi</p>
+              <p className="text-lg font-mono font-bold mt-0.5">{fmtNum(sumField(igSnaps, "impressions"))}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground uppercase font-mono">Klik</p>
+              <p className="text-lg font-mono font-bold mt-0.5">{fmtNum(sumField(igSnaps, "clicks"))}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground uppercase font-mono">Leads Simulasi</p>
+              <p className="text-base font-mono font-semibold mt-0.5">{fmtNum(sumField(igSnaps, "leadsCount"))}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground uppercase font-mono">Estimasi Spend</p>
+              <p className="text-base font-mono font-semibold mt-0.5">{fmtIdr(sumField(igSnaps, "spendIdr"))}</p>
+            </div>
+          </div>
         </div>
 
-        <div className="rounded border border-border bg-surface p-4 space-y-2 text-xs tabular-nums">
-          <div className="flex justify-between">
+        <div className="rounded border border-border bg-surface p-4 space-y-3 text-xs tabular-nums">
+          <div className="flex justify-between items-center border-b border-border pb-2">
             <span className="font-semibold text-sm">TikTok</span>
             <span className="font-mono px-2 py-0.5 rounded border border-border bg-background">
               {hasSnapshots ? "SANDBOX (SIMULASI)" : "BELUM TERSEDIA"}
             </span>
           </div>
-          <p>Impresi: <span className="font-mono font-semibold">{fmtNum(sumField(ttSnaps, "impressions"))}</span></p>
-          <p>Klik: <span className="font-mono font-semibold">{fmtNum(sumField(ttSnaps, "clicks"))}</span></p>
-          <p>Leads Simulasi: <span className="font-mono font-semibold">{fmtNum(sumField(ttSnaps, "leadsCount"))}</span></p>
-          <p>Estimasi Spend: <span className="font-mono font-semibold">{fmtIdr(sumField(ttSnaps, "spendIdr"))}</span></p>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <p className="text-muted-foreground uppercase font-mono">Impresi</p>
+              <p className="text-lg font-mono font-bold mt-0.5">{fmtNum(sumField(ttSnaps, "impressions"))}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground uppercase font-mono">Klik</p>
+              <p className="text-lg font-mono font-bold mt-0.5">{fmtNum(sumField(ttSnaps, "clicks"))}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground uppercase font-mono">Leads Simulasi</p>
+              <p className="text-base font-mono font-semibold mt-0.5">{fmtNum(sumField(ttSnaps, "leadsCount"))}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground uppercase font-mono">Estimasi Spend</p>
+              <p className="text-base font-mono font-semibold mt-0.5">{fmtIdr(sumField(ttSnaps, "spendIdr"))}</p>
+            </div>
+          </div>
         </div>
       </div>
+
+      {hasSnapshots && (
+        <section className="rounded border border-border bg-surface p-4 space-y-3 text-xs">
+          <div className="flex items-center justify-between border-b border-border pb-2">
+            <h2 className="text-sm font-semibold">Tren Klik Harian (IG vs TikTok Sandbox)</h2>
+            <span className="font-mono px-2 py-0.5 rounded bg-warning/15 text-warning">
+              SIMULASI
+            </span>
+          </div>
+          <div className="space-y-2 tabular-nums">
+            {igSnaps.map((ig, idx) => {
+              const tt = ttSnaps[idx];
+              const igW = Math.round(((ig.clicks ?? 0) / maxClicks) * 100);
+              const ttW = Math.round((((tt?.clicks ?? 0)) / maxClicks) * 100);
+              return (
+                <div key={ig.id} className="grid grid-cols-12 items-center gap-2">
+                  <span className="col-span-3 sm:col-span-2 font-mono text-muted-foreground">
+                    {ig.snapshotDate}
+                  </span>
+                  <div className="col-span-9 sm:col-span-10 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="w-14 font-mono">IG ({ig.clicks})</span>
+                      <div className="flex-1 h-2 rounded bg-background overflow-hidden">
+                        <div className="h-full bg-primary" style={{ width: `${igW}%` }} />
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="w-14 font-mono text-muted-foreground">TT ({tt?.clicks ?? 0})</span>
+                      <div className="flex-1 h-2 rounded bg-background overflow-hidden">
+                        <div className="h-full bg-border-strong" style={{ width: `${ttW}%` }} />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {snapshot.insights.length > 0 && (
         <section className="rounded border border-border bg-surface p-4 space-y-3 text-xs">
           <div className="flex items-center justify-between border-b border-border pb-2">
-            <h2 className="text-sm font-semibold">Insight & Rekomendasi Showcaller</h2>
+            <h2 className="text-sm font-semibold">Insight &amp; Rekomendasi Showcaller</h2>
             <span className="font-mono px-2 py-0.5 rounded bg-warning/15 text-warning">
               SIMULASI 7 HARI
             </span>

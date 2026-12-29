@@ -96,7 +96,7 @@ export default function ApprovalInboxPage() {
     <div className="p-6 max-w-5xl space-y-6">
       <div className="border-b border-border pb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-lg font-bold">Approval Inbox & Publish Gate (Terikat Versi)</h1>
+          <h1 className="text-lg font-bold">Approval Inbox &amp; Publish Gate (Terikat Versi)</h1>
           <p className="text-xs text-muted-foreground">
             Setiap keputusan terikat ke version hash konten. Perubahan materi otomatis membatalkan approval lama.
           </p>
@@ -127,6 +127,9 @@ export default function ApprovalInboxPage() {
         {snapshot.contentItems.map((item) => {
           const account = snapshot.connectedAccounts.find((a) => a.id === item.targetAccountId);
           const attempt = snapshot.publishAttempts.find((p) => p.contentItemId === item.id);
+          const asset = item.assetId
+            ? snapshot.assets.find((a) => a.id === item.assetId)
+            : null;
 
           return (
             <div key={item.id} className="rounded border border-border bg-surface p-4 space-y-3">
@@ -147,68 +150,85 @@ export default function ApprovalInboxPage() {
                 </div>
               </div>
 
-              {editingId === item.id ? (
-                <div className="space-y-2">
-                  <textarea
-                    rows={3}
-                    value={draftCopy}
-                    onChange={(e) => setDraftCopy(e.target.value)}
-                    className="w-full rounded border border-border-strong bg-input p-2.5 text-xs"
-                  />
-                  <div className="flex gap-2 text-xs">
-                    <button
-                      type="button"
-                      disabled={busyId === item.id}
-                      onClick={() => void handleSaveCopy(item)}
-                      className="rounded bg-primary px-3 py-1.5 font-semibold text-primary-foreground"
-                    >
-                      Simpan Copy Baru (Reset Approval)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditingId(null)}
-                      className="rounded border border-border-strong px-3 py-1.5"
-                    >
-                      Batal
-                    </button>
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+                <div className={asset ? "md:col-span-9 space-y-2" : "md:col-span-12 space-y-2"}>
+                  {editingId === item.id ? (
+                    <div className="space-y-2">
+                      <textarea
+                        rows={3}
+                        value={draftCopy}
+                        onChange={(e) => setDraftCopy(e.target.value)}
+                        className="w-full rounded border border-border-strong bg-input p-2.5 text-xs"
+                      />
+                      <div className="flex gap-2 text-xs">
+                        <button
+                          type="button"
+                          disabled={busyId === item.id}
+                          onClick={() => void handleSaveCopy(item)}
+                          className="rounded bg-primary px-3 py-1.5 font-semibold text-primary-foreground"
+                        >
+                          Simpan Copy Baru (Reset Approval)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(null)}
+                          className="rounded border border-border-strong px-3 py-1.5"
+                        >
+                          Batal
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      <p className="text-xs leading-relaxed bg-background border border-border rounded p-3">
+                        {item.copyText}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingId(item.id);
+                          setDraftCopy(item.copyText);
+                        }}
+                        className="text-xs underline text-muted-foreground hover:text-foreground"
+                      >
+                        Edit Copy (uji invalidasi approval versi)
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs tabular-nums pt-1">
+                    <div>
+                      <span className="text-muted-foreground">Akun &amp; Format:</span>
+                      <p className="font-medium capitalize">
+                        {account?.accountHandle ?? item.platform} ({item.format})
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Batas Biaya Konten:</span>
+                      <p className="font-mono font-semibold">{fmtIdr(item.maxBudgetIdr)}</p>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Status QC / Claim:</span>
+                      <p className="font-mono">
+                        {item.qcResult?.passed ? "QC LOLOS" : "Menunggu QC / Asset"} |{" "}
+                        {item.claimResult?.passed ? "CLAIM LOLOS" : "Menunggu Cek"}
+                      </p>
+                    </div>
                   </div>
                 </div>
-              ) : (
-                <div className="space-y-1.5">
-                  <p className="text-xs leading-relaxed bg-background border border-border rounded p-3">
-                    {item.copyText}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingId(item.id);
-                      setDraftCopy(item.copyText);
-                    }}
-                    className="text-xs underline text-muted-foreground hover:text-foreground"
-                  >
-                    Edit Copy (uji invalidasi approval versi)
-                  </button>
-                </div>
-              )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs tabular-nums">
-                <div>
-                  <span className="text-muted-foreground">Akun & Format:</span>
-                  <p className="font-medium capitalize">
-                    {account?.accountHandle ?? item.platform} ({item.format})
-                  </p>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Batas Biaya Konten:</span>
-                  <p className="font-mono font-semibold">{fmtIdr(item.maxBudgetIdr)}</p>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Status QC / Claim:</span>
-                  <p className="font-mono">
-                    {item.qcResult?.passed ? "QC LOLOS" : "Menunggu QC / Asset"} |{" "}
-                    {item.claimResult?.passed ? "CLAIM LOLOS" : "Menunggu Cek"}
-                  </p>
-                </div>
+                {asset && (
+                  <div className="md:col-span-3 rounded border border-border bg-background p-2 space-y-1">
+                    <img
+                      src={asset.fileUrl}
+                      alt={asset.name}
+                      className="w-full h-36 object-contain rounded bg-black/5"
+                    />
+                    <p className="font-mono text-xs truncate">
+                      {asset.width ?? "?"}x{asset.height ?? "?"} px
+                    </p>
+                  </div>
+                )}
               </div>
 
               {attempt && (
@@ -279,7 +299,7 @@ export default function ApprovalInboxPage() {
                     onClick={() => void handlePublish(item.id, { verifyUncertain: true })}
                     className="rounded bg-warning px-2.5 py-1.5 font-semibold text-black"
                   >
-                    Verifikasi Platform & Retry
+                    Verifikasi Platform &amp; Retry
                   </button>
                 )}
 

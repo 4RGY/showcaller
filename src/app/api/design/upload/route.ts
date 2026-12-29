@@ -11,6 +11,16 @@ import { resolveActiveActor } from "@/lib/security/session";
 import { getWorkspaceSnapshotForRoles, uploadDesignAssetAndRunQc } from "@/lib/store";
 
 const UPLOAD_DIR = path.join(process.cwd(), "data", "uploads");
+const DEMO_ASSETS_DIR = path.join(process.cwd(), "public", "demo-assets");
+
+async function loadDemoFixtureBuffer(isPass: boolean): Promise<Buffer> {
+  const fileName = isPass ? "kopi-senja-valid-4x5.jpg" : "kopi-senja-wrong-1x1.png";
+  try {
+    return await fs.readFile(path.join(DEMO_ASSETS_DIR, fileName));
+  } catch {
+    return isPass ? createMinimalJpegBuffer(1080, 1350) : createMinimalPngBuffer(1080, 1080);
+  }
+}
 
 export async function POST(req: Request) {
   const contentType = req.headers.get("content-type") || "";
@@ -74,7 +84,6 @@ export async function POST(req: Request) {
     });
   }
 
-  // JSON fixture upload mode for fast demo testing
   let body: { designTaskId?: string; fixture?: string; role?: string } = {};
   try {
     body = (await req.json()) as { designTaskId?: string; fixture?: string; role?: string };
@@ -90,9 +99,7 @@ export async function POST(req: Request) {
   }
 
   const isPass = body.fixture === "pass_4x5_jpeg";
-  const buf = isPass
-    ? createMinimalJpegBuffer(1080, 1350)
-    : createMinimalPngBuffer(1080, 1080);
+  const buf = await loadDemoFixtureBuffer(isPass);
   const mimeType = isPass ? "image/jpeg" : "image/png";
   const ext = isPass ? "jpg" : "png";
   const safeName = `${nanoid(12)}.${ext}`;

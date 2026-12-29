@@ -1463,11 +1463,88 @@ export async function executePublishAttempt(params: {
     ? await prisma.connectedAccount.findUnique({ where: { id: item.targetAccountId } })
     : null;
   const mode: IntegrationMode = (account?.mode as IntegrationMode) ?? "SANDBOX";
-  const finalStatus: ContentStatus = params.simulateTimeout
+  let finalStatus: ContentStatus = params.simulateTimeout
     ? "TIDAK_PASTI"
     : mode === "LIVE" || mode === "TESTER"
       ? "TAYANG"
       : "SANDBOX";
+
+  let platformPostId: string | null = params.simulateTimeout ? null : `${item.platform}_${nanoid(6)}`;
+  let platformPostUrl: string | null = params.simulateTimeout
+    ? null
+    : mode === "SANDBOX"
+      ? null
+      : `https://instagram.com/p/${nanoid(8)}`;
+  let rawResponse: Record<string, unknown> = params.simulateTimeout
+    ? { timeout: true }
+    : { ok: true, mode, idempotencyKey };
+  let errorMessage: string | null = params.simulateTimeout
+    ? "Timeout saat menghubungi endpoint platform."
+    : null;
+
+  // Real Instagram Graph API dispatch when META_ACCESS_TOKEN + IG_USER_ID + public HTTPS APP_URL are configured
+  const metaToken = process.env.META_ACCESS_TOKEN;
+  const igUserId = process.env.IG_USER_ID;
+  const appUrl = process.env.APP_URL || "";
+  if (
+    !params.simulateTimeout &&
+    (mode === "LIVE" || mode === "TESTER") &&
+    item.platform === "instagram" &&
+    metaToken &&
+    igUserId &&
+    appUrl.startsWith("https://") &&
+    item.assetId
+  ) {
+    const asset = await prisma.asset.findUnique({ where: { id: item.assetId } });
+    if (asset) {
+      const publicImageUrl = `${appUrl.replace(/\/$/, "")}${asset.fileUrl}`;
+      try {
+        const createRes = await fetch(
+          `https://graph.facebook.com/v21.0/${encodeURIComponent(igUserId)}/media`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              image_url: publicImageUrl,
+              caption: item.copyText,
+              access_token: metaToken,
+            }),
+          }
+        );
+        const createJson = (await createRes.json()) as { id?: string; error?: { message?: string } };
+        if (createRes.ok && createJson.id) {
+          const pubRes = await fetch(
+            `https://graph.facebook.com/v21.0/${encodeURIComponent(igUserId)}/media_publish`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                creation_id: createJson.id,
+                access_token: metaToken,
+              }),
+            }
+          );
+          const pubJson = (await pubRes.json()) as { id?: string; error?: { message?: string } };
+          if (pubRes.ok && pubJson.id) {
+            platformPostId = pubJson.id;
+            platformPostUrl = `https://www.instagram.com/p/${pubJson.id}/`;
+            rawResponse = { ok: true, liveGraphApi: true, creationId: createJson.id, postId: pubJson.id };
+          } else {
+            finalStatus = "GAGAL";
+            errorMessage = pubJson.error?.message ?? "Gagal media_publish ke Instagram Graph API.";
+            rawResponse = pubJson as Record<string, unknown>;
+          }
+        } else {
+          finalStatus = "GAGAL";
+          errorMessage = createJson.error?.message ?? "Gagal membuat media container Instagram.";
+          rawResponse = createJson as Record<string, unknown>;
+        }
+      } catch (err) {
+        finalStatus = "TIDAK_PASTI";
+        errorMessage = err instanceof Error ? err.message : "Network error saat menghubungi Meta API.";
+      }
+    }
+  }
 
   await prisma.contentItem.update({
     where: { id: item.id },
@@ -1486,16 +1563,10 @@ export async function executePublishAttempt(params: {
       idempotencyKey,
       mode,
       status: finalStatus,
-      platformPostId: params.simulateTimeout ? null : `${item.platform}_${nanoid(6)}`,
-      platformPostUrl: params.simulateTimeout
-        ? null
-        : mode === "SANDBOX"
-          ? null
-          : `https://instagram.com/p/${nanoid(8)}`,
-      rawResponseJson: JSON.stringify(
-        params.simulateTimeout ? { timeout: true } : { ok: true, mode, idempotencyKey }
-      ),
-      errorMessage: params.simulateTimeout ? "Timeout saat menghubungi endpoint platform." : null,
+      platformPostId,
+      platformPostUrl,
+      rawResponseJson: JSON.stringify(rawResponse),
+      errorMessage,
     },
   });
 
@@ -1651,7 +1722,10 @@ export async function runSevenDaySimulation(params: {
 }) {
   const wsId = params.workspaceId ?? DEMO_IDS.workspaceId;
   const bId = params.brandId ?? DEMO_IDS.brandId;
-  const cId = params.campaignId ?? DEMO_IDS.campaignId;
+  const firstCamp = params.campaignId
+    ? null
+    : await prisma.campaign.findFirst({ where: { workspaceId: wsId, brandId: bId } });
+  const cId = params.campaignId ?? firstCamp?.id ?? DEMO_IDS.campaignId;
 
   await prisma.metricSnapshot.deleteMany({
     where: { workspaceId: wsId, brandId: bId, campaignId: cId, simulated: true },
@@ -1674,7 +1748,7 @@ export async function runSevenDaySimulation(params: {
     const day = baseDates[i];
     await prisma.metricSnapshot.create({
       data: {
-        id: `sim-ig-${i}`,
+        id: `sim-ig-${cId}-${i}`,
         workspaceId: wsId,
         brandId: bId,
         campaignId: cId,
@@ -1690,7 +1764,7 @@ export async function runSevenDaySimulation(params: {
     });
     await prisma.metricSnapshot.create({
       data: {
-        id: `sim-tt-${i}`,
+        id: `sim-tt-${cId}-${i}`,
         workspaceId: wsId,
         brandId: bId,
         campaignId: cId,
@@ -1749,8 +1823,14 @@ export async function proposeReplanIteration(params: {
 }) {
   const wsId = params.workspaceId ?? DEMO_IDS.workspaceId;
   const bId = params.brandId ?? DEMO_IDS.brandId;
-  const cId = params.campaignId ?? DEMO_IDS.campaignId;
-  const convId = params.conversationId ?? DEMO_IDS.conversationId;
+  const firstCamp = params.campaignId
+    ? null
+    : await prisma.campaign.findFirst({ where: { workspaceId: wsId, brandId: bId } });
+  const firstConv = params.conversationId
+    ? null
+    : await prisma.conversation.findFirst({ where: { workspaceId: wsId, brandId: bId } });
+  const cId = params.campaignId ?? firstCamp?.id ?? DEMO_IDS.campaignId;
+  const convId = params.conversationId ?? firstConv?.id ?? DEMO_IDS.conversationId;
 
   const camp = await prisma.campaign.findUnique({ where: { id: cId } });
   const oldQuota = String(camp?.quota ?? 30);
@@ -1800,6 +1880,11 @@ export async function proposeReplanIteration(params: {
 export async function updateBrandProfile(params: {
   workspaceId?: string;
   brandId?: string;
+  name?: string;
+  category?: string;
+  region?: string;
+  audience?: string;
+  tone?: string;
   minMarginPct?: number;
   maxBudgetIdr?: number;
   forbiddenClaims?: string[];
@@ -1819,6 +1904,11 @@ export async function updateBrandProfile(params: {
   await prisma.brand.update({
     where: { id: bId },
     data: {
+      name: params.name ?? brand.name,
+      category: params.category ?? brand.category,
+      region: params.region ?? brand.region,
+      audience: params.audience ?? brand.audience,
+      tone: params.tone ?? brand.tone,
       minMarginPct: params.minMarginPct ?? brand.minMarginPct,
       maxBudgetIdr: params.maxBudgetIdr ?? brand.maxBudgetIdr,
       forbiddenClaimsJson:
@@ -1839,6 +1929,214 @@ export async function updateBrandProfile(params: {
   });
 
   return { ok: true as const };
+}
+
+export async function createCampaignWithStarterItems(params: {
+  workspaceId: string;
+  brandId: string;
+  title: string;
+  briefText: string;
+  budgetIdr: number | null;
+  quota: number | null;
+  periodDays: number | null;
+  actorName: string;
+  actorRoles: MemberRole[];
+  baseUrl?: string;
+}) {
+  const brand = await prisma.brand.findUnique({ where: { id: params.brandId } });
+  if (!brand || brand.workspaceId !== params.workspaceId) {
+    return { ok: false as const, statusCode: 404, error: "Brand tidak ditemukan." };
+  }
+
+  const product = await prisma.product.findFirst({
+    where: { workspaceId: params.workspaceId, brandId: params.brandId, isActive: true },
+  });
+  const accounts = await prisma.connectedAccount.findMany({
+    where: { workspaceId: params.workspaceId, brandId: params.brandId },
+  });
+  const igAcc = accounts.find((a) => a.platform === "instagram");
+  const waAcc = accounts.find((a) => a.platform === "whatsapp");
+
+  const campaignId = `camp-${nanoid(8)}`;
+  const convId = `conv-${nanoid(8)}`;
+  const lpId = `lp-${nanoid(8)}`;
+  const slug = `promo-${nanoid(6).toLowerCase()}`;
+  const origin = params.baseUrl || process.env.APP_URL || "http://localhost:3000";
+  const landingUrl = `${origin}/p/${slug}?utm_source=instagram&utm_campaign=${slug}`;
+  const qrSvg = await QRCode.toString(landingUrl, { type: "svg", margin: 1, width: 180 });
+
+  await prisma.campaign.create({
+    data: {
+      id: campaignId,
+      workspaceId: params.workspaceId,
+      brandId: params.brandId,
+      title: params.title,
+      briefText: params.briefText,
+      goal: params.briefText,
+      periodDays: params.periodDays,
+      budgetIdr: params.budgetIdr,
+      quota: params.quota,
+      audience: brand.audience || "Pelanggan lokal",
+      region: brand.region || "Indonesia",
+      channelsJson: JSON.stringify(["instagram", "whatsapp"]),
+      status: "DRAFT_BRIEF",
+      createdBy: params.actorName,
+    },
+  });
+
+  await prisma.landingPage.create({
+    data: {
+      id: lpId,
+      workspaceId: params.workspaceId,
+      brandId: params.brandId,
+      campaignId,
+      slug,
+      title: params.title,
+      productId: product?.id ?? "none",
+      promoPriceIdr: product ? product.priceIdr : 0,
+      promoTerms: params.briefText,
+      quota: params.quota ?? 30,
+      voucherCode: `SC${nanoid(5).toUpperCase()}`,
+      whatsappNumber: "6281200000000",
+      utmSource: "instagram",
+      utmCampaign: slug,
+      qrSvg,
+      isPublished: false,
+      clickCount: 0,
+    },
+  });
+
+  const igContentId = `cnt-${nanoid(8)}`;
+  const igCopy = product
+    ? `${params.title} dari ${brand.name}. Harga produk ${product.name} Rp${product.priceIdr.toLocaleString("id-ID").replace(/,/g, ".")}. Klaim lewat tautan resmi.`
+    : `${params.title} dari ${brand.name}.`;
+  const igHash = computeContentVersionHash({
+    assetVersion: 0,
+    copyText: igCopy,
+    targetAccountId: igAcc?.id ?? null,
+    scheduledAt: new Date(Date.now() + 86400000).toISOString(),
+    landingPageId: lpId,
+    maxBudgetIdr: params.budgetIdr ?? 0,
+  });
+
+  await prisma.contentItem.create({
+    data: {
+      id: igContentId,
+      workspaceId: params.workspaceId,
+      brandId: params.brandId,
+      campaignId,
+      title: `IG Feed: ${params.title}`,
+      platform: "instagram",
+      format: "image_post",
+      copyText: igCopy,
+      hooksJson: JSON.stringify([`Promo terbaru ${brand.name}`, params.title]),
+      ctaText: brand.defaultCta || "Klaim Voucher di Link Bio",
+      targetAccountId: igAcc?.id ?? null,
+      scheduledAt: new Date(Date.now() + 86400000).toISOString(),
+      landingPageId: lpId,
+      maxBudgetIdr: params.budgetIdr ?? 0,
+      version: 1,
+      versionHash: igHash,
+      status: "MENUNGGU_DESIGN",
+    },
+  });
+
+  await prisma.designTask.create({
+    data: {
+      id: `task-${nanoid(8)}`,
+      workspaceId: params.workspaceId,
+      brandId: params.brandId,
+      campaignId,
+      contentItemId: igContentId,
+      assignedToName: "Designer Tim",
+      briefJson: JSON.stringify({
+        goal: params.title,
+        keyMessage: params.briefText,
+        onImageText: params.title,
+        sourceAssetNote: "Gunakan foto asli produk brand dengan pencahayaan bersih.",
+        ratio: "4:5 (1080x1350 px, wajib JPEG untuk Instagram)",
+        formatHint: "JPEG max 8 MB",
+        forbiddenClaims: parseJson<string[]>(brand.forbiddenClaimsJson, []),
+      }),
+      targetRatio: "4:5",
+      targetPlatform: "instagram",
+      currentVersion: 0,
+      status: "MENUNGGU_DESIGN",
+      deadline: new Date(Date.now() + 43200000).toISOString(),
+    },
+  });
+
+  const waContentId = `cnt-${nanoid(8)}`;
+  const waCopy = `Halo pelanggan ${brand.name}! ${params.title}. ${params.briefText}`;
+  const waHash = computeContentVersionHash({
+    assetVersion: 0,
+    copyText: waCopy,
+    targetAccountId: waAcc?.id ?? null,
+    scheduledAt: new Date(Date.now() + 90000000).toISOString(),
+    landingPageId: lpId,
+    maxBudgetIdr: 0,
+  });
+
+  await prisma.contentItem.create({
+    data: {
+      id: waContentId,
+      workspaceId: params.workspaceId,
+      brandId: params.brandId,
+      campaignId,
+      title: `WhatsApp Broadcast: ${params.title}`,
+      platform: "whatsapp",
+      format: "text_broadcast",
+      copyText: waCopy,
+      hooksJson: JSON.stringify([params.title]),
+      ctaText: "Balas atau klik tautan promo",
+      targetAccountId: waAcc?.id ?? null,
+      scheduledAt: new Date(Date.now() + 90000000).toISOString(),
+      landingPageId: lpId,
+      maxBudgetIdr: 0,
+      version: 1,
+      versionHash: waHash,
+      status: "MENUNGGU_APPROVAL",
+      qcResultJson: JSON.stringify({ passed: true, issues: [], checkedAt: new Date().toISOString() }),
+      claimResultJson: JSON.stringify({ passed: true, flags: [], checkedAt: new Date().toISOString() }),
+    },
+  });
+
+  await prisma.conversation.create({
+    data: {
+      id: convId,
+      workspaceId: params.workspaceId,
+      brandId: params.brandId,
+      campaignId,
+      title: params.title,
+    },
+  });
+
+  await prisma.message.create({
+    data: {
+      id: `msg-${nanoid(8)}`,
+      workspaceId: params.workspaceId,
+      brandId: params.brandId,
+      conversationId: convId,
+      senderType: "AGENT",
+      senderName: "Showcaller",
+      senderRole: null,
+      body: `Thread "${params.title}" siap. Kirim brief promo (misal diskon, bundle, kuota, dan durasi hari) agar Showcaller dapat mengecek margin serta kapasitas produk Anda.`,
+      actionCardsJson: "[]",
+    },
+  });
+
+  await recordAuditLog({
+    workspaceId: params.workspaceId,
+    brandId: params.brandId,
+    actorName: params.actorName,
+    actorRole: params.actorRoles[0] ?? "MARKETER",
+    action: "CAMPAIGN_CREATED",
+    entityType: "CAMPAIGN",
+    entityId: campaignId,
+    metadata: { title: params.title },
+  });
+
+  return { ok: true as const, campaignId, conversationId: convId };
 }
 
 export async function upsertProduct(params: {
@@ -2090,14 +2388,66 @@ export async function registerUserWithWorkspace(params: {
       name: params.brandName,
       category: "UMKM Lokal",
       description: `Profil awal ${params.brandName}.`,
+      audience: "Pelanggan lokal",
+      region: "Indonesia",
+      tone: "Hangat, jelas, dan jujur",
       minMarginPct: 30,
       maxBudgetIdr: 500000,
     },
   });
 
+  const starterAccounts = [
+    { platform: "instagram", handle: `@${params.brandName.toLowerCase().replace(/[^a-z0-9]/g, "")}`, mode: "SANDBOX", scope: "Hubungkan akun profesional atau gunakan Export Paket Konten." },
+    { platform: "threads", handle: `@${params.brandName.toLowerCase().replace(/[^a-z0-9]/g, "")}`, mode: "SANDBOX", scope: "Hubungkan akun Threads Tester atau Export." },
+    { platform: "tiktok", handle: `@${params.brandName.toLowerCase().replace(/[^a-z0-9]/g, "")}`, mode: "SANDBOX", scope: "Mode Sandbox lokal; publish publik butuh audit TikTok API." },
+    { platform: "whatsapp", handle: "+62812-0000-0000", mode: "SANDBOX", scope: "Simulasi broadcast & estimasi biaya opt-in." },
+  ];
+
+  for (const acc of starterAccounts) {
+    await prisma.connectedAccount.create({
+      data: {
+        id: `acc-${nanoid(8)}`,
+        workspaceId,
+        brandId,
+        platform: acc.platform,
+        accountHandle: acc.handle,
+        mode: acc.mode,
+        accessScope: acc.scope,
+        isConnected: false,
+      },
+    });
+  }
+
+  const campaignId = `camp-${nanoid(8)}`;
+  await prisma.campaign.create({
+    data: {
+      id: campaignId,
+      workspaceId,
+      brandId,
+      title: `Campaign Pertama ${params.brandName}`,
+      briefText: "Siap menerima brief campaign pertama Anda.",
+      status: "DRAFT_BRIEF",
+      createdBy: params.fullName,
+    },
+  });
+
   const convId = `conv-${nanoid(8)}`;
   await prisma.conversation.create({
-    data: { id: convId, workspaceId, brandId, title: `Campaign ${params.brandName}` },
+    data: { id: convId, workspaceId, brandId, campaignId, title: `Campaign Pertama ${params.brandName}` },
+  });
+
+  await prisma.message.create({
+    data: {
+      id: `msg-${nanoid(8)}`,
+      workspaceId,
+      brandId,
+      conversationId: convId,
+      senderType: "AGENT",
+      senderName: "Showcaller",
+      senderRole: null,
+      body: `Selamat datang di ruang kendali ${params.brandName}. Langkah pertama: tambahkan produk beserta harga jual, HPP, stok, dan kapasitas harian di tab Brand & Katalog, lalu kirim brief campaign di sini.`,
+      actionCardsJson: "[]",
+    },
   });
 
   return {

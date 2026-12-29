@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 @theme inline {
+  --font-display: var(--font-instrument-serif), Georgia, serif;
   --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
 
@@ -26,47 +27,49 @@
 }
 
 :root {
-  --color-background: #f7f5f0;
-  --color-surface: #ffffff;
+  --color-background: #f4f1ea;
+  --color-surface: #fcfbf8;
   --color-card: #ffffff;
-  --color-card-foreground: #141413;
-  --color-foreground: #141413;
-  --color-muted-foreground: #57554f;
-  --color-primary: #b45309;
+  --color-card-foreground: #141311;
+  --color-foreground: #141311;
+  --color-muted-foreground: #5c5850;
+  --color-primary: #c25e00;
   --color-primary-foreground: #ffffff;
-  --color-accent: #1e293b;
-  --color-accent-foreground: #f8fafc;
-  --color-secondary: #ece8df;
-  --color-secondary-foreground: #1f1e1b;
-  --color-border: #dfdad0;
-  --color-border-strong: #c5beb0;
+  --color-accent: #1c1917;
+  --color-accent-foreground: #fafaf9;
+  --color-secondary: #eae4d8;
+  --color-secondary-foreground: #1c1917;
+  --color-border: #ddd7ca;
+  --color-border-strong: #bfb7a6;
   --color-input: #ffffff;
-  --color-ring: #b45309;
+  --color-ring: #c25e00;
   --color-success: #15803d;
   --color-warning: #b45309;
   --color-destructive: #b91c1c;
+  --dot-color: rgba(20, 19, 17, 0.08);
 }
 
 .dark {
-  --color-background: #0b0c0e;
-  --color-surface: #121417;
-  --color-card: #14161a;
-  --color-card-foreground: #eae6df;
-  --color-foreground: #eae6df;
-  --color-muted-foreground: #9ca0a8;
+  --color-background: #090a0c;
+  --color-surface: #111317;
+  --color-card: #15181e;
+  --color-card-foreground: #ede9e0;
+  --color-foreground: #ede9e0;
+  --color-muted-foreground: #969ba6;
   --color-primary: #f59e0b;
-  --color-primary-foreground: #14120e;
-  --color-accent: #e2e8f0;
-  --color-accent-foreground: #0f172a;
-  --color-secondary: #1b1e24;
-  --color-secondary-foreground: #eae6df;
-  --color-border: #24272f;
-  --color-border-strong: #373b46;
-  --color-input: #14161a;
+  --color-primary-foreground: #14110c;
+  --color-accent: #e5e7eb;
+  --color-accent-foreground: #090a0c;
+  --color-secondary: #1b1f27;
+  --color-secondary-foreground: #ede9e0;
+  --color-border: #22252d;
+  --color-border-strong: #353945;
+  --color-input: #14171d;
   --color-ring: #f59e0b;
   --color-success: #22c55e;
   --color-warning: #f59e0b;
   --color-destructive: #ef4444;
+  --dot-color: rgba(237, 233, 224, 0.06);
 }
 
 html,
@@ -79,6 +82,15 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+.font-display {
+  font-family: var(--font-display);
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.studio-grid {
+  background-image: radial-gradient(var(--dot-color) 1px, transparent 1px);
+  background-size: 20px 20px;
 }

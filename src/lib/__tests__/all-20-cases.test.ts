@@ -4,11 +4,13 @@ import { DEMO_IDS } from "@/lib/demo-seed";
 import { fmtNum } from "@/lib/format";
 import { checkClaims } from "@/lib/guardrails/claims";
 import { checkMargin, checkStockCapacity } from "@/lib/guardrails/engine";
+import { prisma } from "@/lib/prisma";
 import { checkAssetSpecs } from "@/lib/qc/asset-qc";
 import { createMinimalJpegBuffer, createMinimalPngBuffer, parseImageDimensions } from "@/lib/qc/image-dimensions";
 import { sanitizeProductForRole } from "@/lib/security/rbac";
 import {
   capturePublicLead,
+  createCampaignWithStarterItems,
   executePublishAttempt,
   getRawSnapshot,
   getScopedContentItem,
@@ -19,11 +21,13 @@ import {
   proposeReplanIteration,
   publishLandingPage,
   recordApprovalDecision,
+  registerUserWithWorkspace,
   resetDemoWorkspace,
   revokeMembership,
   runSevenDaySimulation,
   updateContentCopyWithVersionCheck,
   uploadDesignAssetAndRunQc,
+  upsertProduct,
 } from "@/lib/store";
 
 describe("Showcaller 20/20 Agent & System Test Suite (T3)", () => {
@@ -356,5 +360,95 @@ describe("Showcaller 20/20 Agent & System Test Suite (T3)", () => {
     });
     expect(replan.fieldName).toBe("quota");
     expect(replan.status).toBe("PENDING");
+  });
+
+  it("Real Registered User E2E: Registers new brand, handles empty catalog gracefully, adds custom product, creates campaign, and isolates tenant", async () => {
+    const email = `owner-${Date.now()}@rotikita.id`;
+    const reg = await registerUserWithWorkspace({
+      email,
+      password: "Password123",
+      fullName: "Dewi Pemilik",
+      workspaceName: "Roti Kita Studio",
+      brandName: "Roti Kita Jakarta",
+    });
+    expect(reg.ok).toBe(true);
+    if (!reg.ok) return;
+
+    const { workspaceId, brandId, roles, fullName } = reg.user;
+    try {
+      const snapEmpty = await getWorkspaceSnapshotForRoles(roles, workspaceId, brandId);
+      expect(snapEmpty.products.length).toBe(0);
+      expect(snapEmpty.connectedAccounts.length).toBe(4);
+
+      const emptyChat = await runShowcallerAgent({
+        workspaceId,
+        brandId,
+        conversationId: snapEmpty.conversations[0].id,
+        campaignId: snapEmpty.campaigns[0].id,
+        actorName: fullName,
+        actorRoles: roles,
+        userMessage: "Mau promo diskon 20% dong",
+      });
+      expect(emptyChat.agentRun.hitlGateStatus).toBe("WAITING_CLARIFICATION");
+      expect(emptyChat.agentMessage.body.toLowerCase()).toContain("kosong");
+
+      const prodRes = await upsertProduct({
+        workspaceId,
+        brandId,
+        name: "Roti Bakar Cokelat",
+        priceIdr: 25000,
+        hppIdr: 10000,
+        stock: 100,
+        dailyCapacity: 40,
+        promoTerms: "Berlaku tiap hari",
+        actorName: fullName,
+        actorRoles: roles,
+      });
+      expect(prodRes.ok).toBe(true);
+
+      const campRes = await createCampaignWithStarterItems({
+        workspaceId,
+        brandId,
+        title: "Promo Roti Bakar Gajian",
+        briefText: "Diskon 20% Roti Bakar Cokelat untuk 30 voucher selama 3 hari",
+        budgetIdr: 300000,
+        quota: 30,
+        periodDays: 3,
+        actorName: fullName,
+        actorRoles: roles,
+      });
+      expect(campRes.ok).toBe(true);
+      if (!campRes.ok) return;
+
+      const agentRes = await runShowcallerAgent({
+        workspaceId,
+        brandId,
+        conversationId: campRes.conversationId,
+        campaignId: campRes.campaignId,
+        actorName: fullName,
+        actorRoles: roles,
+        userMessage: "Promo Roti Bakar Cokelat diskon 20%, budget Rp300 ribu, 30 voucher, periode 3 hari.",
+      });
+      expect(agentRes.agentMessage.body).toContain("lolos");
+
+      // Strict tenant isolation: cannot access demo Kopi Senja content item
+      const crossAccess = await getScopedContentItem(workspaceId, brandId, DEMO_IDS.contentIgId);
+      expect(crossAccess).toBeNull();
+    } finally {
+      await prisma.auditLog.deleteMany({ where: { workspaceId } });
+      await prisma.message.deleteMany({ where: { workspaceId } });
+      await prisma.conversation.deleteMany({ where: { workspaceId } });
+      await prisma.agentRun.deleteMany({ where: { workspaceId } });
+      await prisma.designTask.deleteMany({ where: { workspaceId } });
+      await prisma.contentItem.deleteMany({ where: { workspaceId } });
+      await prisma.landingPage.deleteMany({ where: { workspaceId } });
+      await prisma.campaign.deleteMany({ where: { workspaceId } });
+      await prisma.connectedAccount.deleteMany({ where: { workspaceId } });
+      await prisma.product.deleteMany({ where: { workspaceId } });
+      await prisma.membership.deleteMany({ where: { workspaceId } });
+      await prisma.brand.deleteMany({ where: { workspaceId } });
+      await prisma.workspace.deleteMany({ where: { id: workspaceId } });
+      await prisma.user.deleteMany({ where: { email } });
+    }
   });
 });

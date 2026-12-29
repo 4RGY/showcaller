@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { CheckCircle2, Upload, XCircle } from "lucide-react";
+import { CheckCircle2, ImageIcon, Upload, XCircle } from "lucide-react";
 import { useDemo } from "@/components/DemoProvider";
 import { fmtWib } from "@/lib/format";
 
@@ -70,7 +70,7 @@ export default function DesignTasksPage() {
     <div className="p-6 max-w-5xl space-y-6">
       <div className="border-b border-border pb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-lg font-bold">Tugas Design & QC Teknis</h1>
+          <h1 className="text-lg font-bold">Tugas Design &amp; QC Teknis</h1>
           <p className="text-xs text-muted-foreground">
             Visual final dibuat oleh designer manusia. Showcaller menyusun design brief, storyboard, dan menjalankan QC rasio serta format API.
           </p>
@@ -114,21 +114,45 @@ export default function DesignTasksPage() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                <div className="space-y-1.5">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 text-xs">
+                <div className="md:col-span-5 space-y-1.5">
                   <p className="font-mono uppercase text-muted-foreground">Design Brief</p>
                   <p><span className="font-semibold">Tujuan:</span> {task.brief.goal}</p>
                   <p><span className="font-semibold">Teks di Visual:</span> {task.brief.onImageText}</p>
                   <p><span className="font-semibold">Sumber Asset:</span> {task.brief.sourceAssetNote}</p>
                   <p><span className="font-semibold">Spesifikasi QC:</span> {task.brief.ratio} ({task.brief.formatHint})</p>
                 </div>
-                <div className="space-y-1.5">
+
+                <div className="md:col-span-4 space-y-1.5">
                   <p className="font-mono uppercase text-muted-foreground">Storyboard Video</p>
-                  {(task.storyboard ?? []).map((s) => (
-                    <p key={s.scene}>
-                      <span className="font-mono font-semibold">Scene {s.scene} ({s.durationSec}s):</span> {s.visual}
-                    </p>
-                  ))}
+                  {(task.storyboard ?? []).length === 0 ? (
+                    <p className="text-muted-foreground">Format gambar statis (tanpa storyboard video).</p>
+                  ) : (
+                    (task.storyboard ?? []).map((s) => (
+                      <p key={s.scene}>
+                        <span className="font-mono font-semibold">Scene {s.scene} ({s.durationSec}s):</span> {s.visual}
+                      </p>
+                    ))
+                  )}
+                </div>
+
+                <div className="md:col-span-3">
+                  <p className="font-mono uppercase text-muted-foreground mb-1.5">Preview Asset</p>
+                  {asset ? (
+                    <div className="rounded border border-border bg-background p-2 space-y-1.5">
+                      <img
+                        src={asset.fileUrl}
+                        alt={asset.name}
+                        className="w-full h-44 object-contain rounded bg-black/5"
+                      />
+                      <p className="font-mono text-xs truncate">{asset.name}</p>
+                    </div>
+                  ) : (
+                    <div className="h-44 rounded border border-dashed border-border-strong bg-background flex flex-col items-center justify-center text-muted-foreground p-3 text-center gap-1.5">
+                      <ImageIcon className="h-6 w-6" />
+                      <span>Belum ada asset diunggah</span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -155,7 +179,7 @@ export default function DesignTasksPage() {
                   ))}
                   {asset && (
                     <p className="font-mono text-muted-foreground pt-1">
-                      File terakhir: {asset.name} ({asset.width ?? "?"}x{asset.height ?? "?"} px, {asset.mimeType})
+                      Dimensi terbaca: {asset.width ?? "?"}x{asset.height ?? "?"} px | {asset.mimeType}
                     </p>
                   )}
                 </div>

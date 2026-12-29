@@ -13,6 +13,11 @@ const BrandActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("updateBrand"),
     role: z.enum(["OWNER", "MARKETER", "DESIGNER"]).optional(),
+    name: z.string().trim().min(2).max(100).optional(),
+    category: z.string().trim().min(2).max(80).optional(),
+    region: z.string().trim().min(2).max(100).optional(),
+    audience: z.string().trim().min(2).max(200).optional(),
+    tone: z.string().trim().min(2).max(120).optional(),
     minMarginPct: z.number().min(0).max(95).optional(),
     maxBudgetIdr: z.number().min(0).optional(),
     forbiddenClaims: z.array(z.string()).optional(),
@@ -55,6 +60,11 @@ export async function POST(req: Request) {
     const res = await updateBrandProfile({
       workspaceId: actor.workspaceId,
       brandId: actor.brandId,
+      name: data.name,
+      category: data.category,
+      region: data.region,
+      audience: data.audience,
+      tone: data.tone,
       minMarginPct: data.minMarginPct,
       maxBudgetIdr: data.maxBudgetIdr,
       forbiddenClaims: data.forbiddenClaims,
