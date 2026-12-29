@@ -65,8 +65,8 @@ export function LandingGuardrailWidget() {
         </span>
       </div>
 
-      <div className="p-5 space-y-4">
-        <div className="grid grid-cols-2 gap-2.5 text-xs">
+      <div className="p-4 space-y-3.5">
+        <div className="grid grid-cols-2 gap-2 text-xs">
           <button
             type="button"
             onClick={() => setMode("discount")}
@@ -156,6 +156,9 @@ export function LandingGuardrailWidget() {
 
         <p className="text-xs leading-relaxed border-l-4 border-primary bg-background px-3 py-2 text-foreground">
           {result.reasons[0]}
+        </p>
+        <p className="text-xs font-mono text-muted-foreground border-t border-border pt-2">
+          formula: margin = (harga_promo - HPP) / harga_promo
         </p>
       </div>
     </div>

@@ -153,13 +153,15 @@ export default function DesignTasksPage() {
                     Visual Preview
                   </p>
                   {asset ? (
-                    <div className="neo-card bg-background p-2 space-y-1.5">
+                    <div className="neo-card bg-background overflow-hidden max-w-[200px]">
                       <img
                         src={asset.fileUrl}
                         alt={asset.name}
-                        className="w-full h-44 object-contain bg-black/5"
+                        className="w-full aspect-[4/5] object-cover block"
                       />
-                      <p className="font-mono text-xs truncate">{asset.name}</p>
+                      <p className="px-2 py-1 border-t border-ink font-mono text-xs truncate">
+                        {asset.name}
+                      </p>
                     </div>
                   ) : (
                     <div className="h-44 border-2 border-dashed border-border-strong bg-background flex flex-col items-center justify-center text-muted-foreground p-3 text-center gap-1.5">

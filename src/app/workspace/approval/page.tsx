@@ -95,32 +95,16 @@ export default function ApprovalInboxPage() {
   return (
     <div className="p-6 max-w-5xl space-y-6">
       {/* Swiss-Minimal Header */}
-      <div className="border-b border-border pb-4 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-mono uppercase tracking-widest text-muted-foreground">
-            04 / APPROVAL &amp; PUBLISH
-          </p>
-          <h1 className="font-display text-2xl font-bold tracking-tight mt-0.5">
-            Approval Inbox &amp; Publish Gate
-          </h1>
-          <p className="text-xs text-muted-foreground mt-1">
-            Setiap keputusan terikat ke version hash SHA-256 konten. Perubahan copy atau jadwal otomatis membatalkan approval lama.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-mono px-2.5 py-1 border border-border bg-surface">
-            PERAN: {persona}
-          </span>
-          {persona !== "OWNER" && (
-            <button
-              type="button"
-              onClick={() => setPersona("OWNER")}
-              className="border border-ink bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground"
-            >
-              Switch ke Owner
-            </button>
-          )}
-        </div>
+      <div className="border-b border-border pb-4">
+        <p className="text-xs font-mono uppercase tracking-widest text-muted-foreground">
+          04 / APPROVAL &amp; PUBLISH
+        </p>
+        <h1 className="font-display text-2xl font-bold tracking-tight mt-0.5">
+          Approval Inbox &amp; Publish Gate
+        </h1>
+        <p className="text-xs text-muted-foreground mt-1">
+          Setiap keputusan terikat ke version hash SHA-256 konten. Perubahan copy atau jadwal otomatis membatalkan approval lama.
+        </p>
       </div>
 
       {feedback && (
@@ -156,8 +140,21 @@ export default function ApprovalInboxPage() {
                 </div>
               </div>
 
-              <div className="p-4 grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
-                <div className={asset ? "md:col-span-9 space-y-3" : "md:col-span-12 space-y-3"}>
+              <div className="p-4 flex flex-col sm:flex-row gap-4 items-start">
+                {asset && (
+                  <div className="w-28 shrink-0 border border-ink bg-background overflow-hidden">
+                    <img
+                      src={asset.fileUrl}
+                      alt={asset.name}
+                      className="w-full aspect-[4/5] object-cover block"
+                    />
+                    <p className="px-1.5 py-1 border-t border-border font-mono text-xs truncate">
+                      {asset.width ?? "?"}x{asset.height ?? "?"}
+                    </p>
+                  </div>
+                )}
+
+                <div className="flex-1 min-w-0 space-y-3">
                   {editingId === item.id ? (
                     <div className="space-y-2">
                       <textarea
@@ -222,19 +219,6 @@ export default function ApprovalInboxPage() {
                     </div>
                   </div>
                 </div>
-
-                {asset && (
-                  <div className="md:col-span-3 border border-border bg-background p-2 space-y-1">
-                    <img
-                      src={asset.fileUrl}
-                      alt={asset.name}
-                      className="w-full h-36 object-contain bg-black/5"
-                    />
-                    <p className="font-mono text-xs truncate">
-                      {asset.width ?? "?"}x{asset.height ?? "?"} px
-                    </p>
-                  </div>
-                )}
               </div>
 
               {attempt && (
@@ -244,77 +228,79 @@ export default function ApprovalInboxPage() {
                 </div>
               )}
 
-              <div className="px-4 py-3 border-t border-border bg-background flex flex-wrap items-center gap-2 text-xs">
-                <button
-                  type="button"
-                  disabled={busyId === item.id}
-                  onClick={() => void handleDecision(item.id, "APPROVED")}
-                  className="bg-primary px-3.5 py-1.5 font-semibold text-primary-foreground disabled:opacity-50"
-                >
-                  Approve
-                </button>
-                <button
-                  type="button"
-                  disabled={busyId === item.id}
-                  onClick={() => void handleDecision(item.id, "REVISION_REQUESTED")}
-                  className="border border-border-strong bg-surface px-2.5 py-1.5 font-medium hover:border-ink"
-                >
-                  Minta Revisi
-                </button>
-                <button
-                  type="button"
-                  disabled={busyId === item.id}
-                  onClick={() => void handleDecision(item.id, "DEFERRED")}
-                  className="border border-border-strong bg-surface px-2.5 py-1.5 font-medium hover:border-ink"
-                >
-                  Tunda
-                </button>
-                <button
-                  type="button"
-                  disabled={busyId === item.id}
-                  onClick={() => void handleDecision(item.id, "REJECTED")}
-                  className="border border-destructive/40 bg-surface px-2.5 py-1.5 font-medium text-destructive"
-                >
-                  Tolak
-                </button>
-
-                <span className="text-muted-foreground mx-1">|</span>
-
-                <button
-                  type="button"
-                  disabled={busyId === item.id}
-                  onClick={() => void handlePublish(item.id)}
-                  className="border border-success bg-success/10 px-3 py-1.5 font-semibold text-success disabled:opacity-50"
-                >
-                  Publish ({account?.mode ?? "SANDBOX"})
-                </button>
-
-                <button
-                  type="button"
-                  disabled={busyId === item.id}
-                  onClick={() => void handlePublish(item.id, { simulateTimeout: true })}
-                  className="border border-border-strong bg-surface px-2.5 py-1.5 font-medium hover:border-ink"
-                >
-                  Simulasi Timeout
-                </button>
-
-                {item.status === "TIDAK_PASTI" && (
+              <div className="px-4 py-3 border-t border-border bg-background flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     disabled={busyId === item.id}
-                    onClick={() => void handlePublish(item.id, { verifyUncertain: true })}
-                    className="bg-signal px-2.5 py-1.5 font-bold text-signal-foreground border border-ink"
+                    onClick={() => void handleDecision(item.id, "APPROVED")}
+                    className="bg-primary px-3.5 py-1.5 font-semibold text-primary-foreground disabled:opacity-50"
                   >
-                    Verifikasi Platform &amp; Retry
+                    Approve
                   </button>
-                )}
+                  <button
+                    type="button"
+                    disabled={busyId === item.id}
+                    onClick={() => void handleDecision(item.id, "REVISION_REQUESTED")}
+                    className="border border-border-strong bg-surface px-2.5 py-1.5 font-medium hover:border-ink"
+                  >
+                    Minta Revisi
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === item.id}
+                    onClick={() => void handleDecision(item.id, "DEFERRED")}
+                    className="border border-border-strong bg-surface px-2.5 py-1.5 font-medium hover:border-ink"
+                  >
+                    Tunda
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === item.id}
+                    onClick={() => void handleDecision(item.id, "REJECTED")}
+                    className="border border-destructive/40 bg-surface px-2.5 py-1.5 font-medium text-destructive"
+                  >
+                    Tolak
+                  </button>
+                </div>
 
-                <a
-                  href={`/api/export/${item.id}?role=${persona}`}
-                  className="ml-auto border border-border-strong bg-surface px-2.5 py-1.5 font-medium hover:border-ink"
-                >
-                  Export Paket
-                </a>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busyId === item.id}
+                    onClick={() => void handlePublish(item.id)}
+                    className="border border-success bg-success/10 px-3 py-1.5 font-semibold text-success disabled:opacity-50"
+                  >
+                    Publish ({account?.mode ?? "SANDBOX"})
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={busyId === item.id}
+                    onClick={() => void handlePublish(item.id, { simulateTimeout: true })}
+                    className="border border-border bg-surface px-2.5 py-1.5 text-muted-foreground hover:text-foreground hover:border-ink"
+                  >
+                    Simulasi Timeout
+                  </button>
+
+                  {item.status === "TIDAK_PASTI" && (
+                    <button
+                      type="button"
+                      disabled={busyId === item.id}
+                      onClick={() => void handlePublish(item.id, { verifyUncertain: true })}
+                      className="bg-signal px-2.5 py-1.5 font-bold text-signal-foreground border border-ink"
+                    >
+                      Verifikasi Platform &amp; Retry
+                    </button>
+                  )}
+
+                  <a
+                    href={`/api/export/${item.id}?role=${persona}`}
+                    className="border border-border-strong bg-surface px-2.5 py-1.5 font-medium hover:border-ink"
+                  >
+                    Export Paket
+                  </a>
+                </div>
               </div>
             </div>
           );

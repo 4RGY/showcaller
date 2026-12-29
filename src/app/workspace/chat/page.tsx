@@ -371,7 +371,7 @@ export default function ChatWorkspacePage() {
   );
 
   return (
-    <div className="h-[calc(100vh-53px)] flex flex-col lg:grid lg:grid-cols-12 min-h-0">
+    <div className="h-full min-h-0 flex flex-col lg:grid lg:grid-cols-12">
       {/* Left Column: Campaign Threads & Channels */}
       <section className="hidden lg:flex lg:col-span-3 flex-col border-r border-ink bg-surface min-h-0">
         <div className="p-3 border-b border-border space-y-2.5">
@@ -507,7 +507,7 @@ export default function ChatWorkspacePage() {
             </button>
           </div>
 
-          <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+          <div className="no-scrollbar flex items-center gap-1 overflow-x-auto">
             {stages.map((st) => (
               <span
                 key={st.label}
@@ -529,10 +529,10 @@ export default function ChatWorkspacePage() {
             return (
               <div
                 key={msg.id}
-                className={`bg-surface p-3.5 space-y-2.5 ${
+                className={`bg-surface p-3.5 space-y-2 ${
                   isAgent
-                    ? "border border-ink border-l-4 border-l-primary"
-                    : "neo-card"
+                    ? "border border-border border-l-4 border-l-primary"
+                    : "border border-ink"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 text-xs border-b border-border pb-2">
@@ -661,7 +661,7 @@ export default function ChatWorkspacePage() {
             </div>
           )}
 
-          <div className="flex items-center gap-2 overflow-x-auto pb-1.5 pt-0.5">
+          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto py-0.5">
             <span className="text-xs font-mono font-bold text-primary shrink-0">
               IDE CEPAT:
             </span>

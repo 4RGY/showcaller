@@ -144,3 +144,12 @@ body {
   transform: translate(1px, 1px);
   box-shadow: 1px 1px 0 var(--color-ink);
 }
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

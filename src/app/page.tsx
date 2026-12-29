@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, ShieldCheck } from "lucide-react";
+import { ArrowRight, ShieldCheck } from "lucide-react";
 import { LandingGuardrailWidget } from "@/components/LandingGuardrailWidget";
 
 const CUE_SHEET = [
@@ -44,6 +44,11 @@ const CUE_SHEET = [
 export default function HomePage() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
+      <div className="h-1.5 grid grid-cols-12">
+        <div className="col-span-5 bg-primary" />
+        <div className="col-span-3 bg-signal" />
+        <div className="col-span-4 bg-ink" />
+      </div>
       {/* Swiss-Minimal Topbar */}
       <header className="border-b border-ink bg-surface px-6 py-3 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
@@ -86,7 +91,7 @@ export default function HomePage() {
       <main className="flex-1">
         {/* Constructivism-Editorial + Neo-Brutalist Hero */}
         <section className="swiss-grid-bg border-b border-ink">
-          <div className="mx-auto max-w-6xl px-6 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+          <div className="mx-auto max-w-6xl px-6 py-10 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-7 space-y-6">
               <div className="inline-flex items-center gap-2 border-2 border-ink bg-signal px-3 py-1 text-xs font-mono font-bold text-signal-foreground">
                 <span className="h-2 w-2 bg-primary" />
@@ -161,56 +166,28 @@ export default function HomePage() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-0 border-t border-l border-ink bg-surface">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-0 border-t border-l border-ink bg-surface">
             {CUE_SHEET.map((item) => (
               <div
                 key={item.cue}
-                className="border-r border-b border-ink p-5 space-y-3 flex flex-col justify-between"
+                className="border-r border-b border-ink p-4 space-y-2 flex flex-col justify-between"
               >
-                <div className="space-y-2.5">
+                <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-display text-3xl font-bold leading-none text-primary">
+                    <span className="font-display text-2xl font-bold leading-none text-primary">
                       {item.cue}
                     </span>
                     <span className="font-mono text-xs font-semibold px-2 py-0.5 border border-ink bg-background">
                       {item.owner}
                     </span>
                   </div>
-                  <h3 className="font-display text-base font-bold uppercase tracking-tight">
+                  <h3 className="font-display text-sm font-bold uppercase tracking-tight">
                     {item.title}
                   </h3>
                   <p className="text-xs text-muted-foreground leading-relaxed">{item.desc}</p>
                 </div>
               </div>
             ))}
-          </div>
-
-          <div className="border-2 border-ink bg-surface p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <CheckCircle2 className="h-5 w-5 text-success shrink-0 mt-0.5" />
-              <div>
-                <p className="font-display text-sm font-bold uppercase">
-                  Siap untuk Workspace Nyata maupun Demo Tanpa Login
-                </p>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Daftarkan brand Anda di SQLite persisten atau uji langsung alur Kopi Senja Bogor lewat Role Switcher instan.
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-2.5 shrink-0">
-              <Link
-                href="/p/promo-akhir-tahun-senja"
-                className="border border-ink bg-background px-3.5 py-2 text-xs font-semibold hover:bg-secondary"
-              >
-                Contoh Landing Promo
-              </Link>
-              <Link
-                href="/workspace/chat"
-                className="neo-btn bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground"
-              >
-                Masuk Control Room
-              </Link>
-            </div>
           </div>
         </section>
       </main>
