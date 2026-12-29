@@ -1544,6 +1544,76 @@ export async function executePublishAttempt(params: {
         errorMessage = err instanceof Error ? err.message : "Network error saat menghubungi Meta API.";
       }
     }
+  } else if (!params.simulateTimeout && process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
+    const tgToken = process.env.TELEGRAM_BOT_TOKEN;
+    const tgChatId = process.env.TELEGRAM_CHAT_ID;
+    const textBody = [
+      `[Showcaller Live Publish - ${item.platform.toUpperCase()}]`,
+      item.title,
+      "",
+      item.copyText,
+      "",
+      `CTA: ${item.ctaText}`,
+      `Versi: v${item.version} (${item.versionHash})`,
+    ].join("\n");
+    try {
+      const tgRes = await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: tgChatId, text: textBody }),
+      });
+      const tgJson = (await tgRes.json()) as {
+        ok?: boolean;
+        result?: { message_id?: number; chat?: { username?: string } };
+        description?: string;
+      };
+      if (tgRes.ok && tgJson.ok && tgJson.result?.message_id) {
+        finalStatus = "TAYANG";
+        platformPostId = String(tgJson.result.message_id);
+        platformPostUrl = tgJson.result.chat?.username
+          ? `https://t.me/${tgJson.result.chat.username}/${tgJson.result.message_id}`
+          : null;
+        rawResponse = { ok: true, liveTelegram: true, messageId: tgJson.result.message_id };
+      } else {
+        finalStatus = "GAGAL";
+        errorMessage = tgJson.description ?? "Gagal mengirim ke Telegram Bot API.";
+        rawResponse = tgJson as Record<string, unknown>;
+      }
+    } catch (err) {
+      finalStatus = "TIDAK_PASTI";
+      errorMessage = err instanceof Error ? err.message : "Network error saat menghubungi Telegram.";
+    }
+  } else if (!params.simulateTimeout && process.env.DISCORD_WEBHOOK_URL) {
+    try {
+      const discRes = await fetch(process.env.DISCORD_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          content: `**[Showcaller Live Publish - ${item.platform.toUpperCase()}]** ${item.title}`,
+          embeds: [
+            {
+              title: item.title,
+              description: item.copyText,
+              color: 14232363,
+              fields: [
+                { name: "CTA", value: item.ctaText || "-", inline: true },
+                { name: "Versi", value: `v${item.version} (${item.versionHash})`, inline: true },
+              ],
+            },
+          ],
+        }),
+      });
+      if (discRes.ok) {
+        finalStatus = "TAYANG";
+        rawResponse = { ok: true, liveDiscordWebhook: true, status: discRes.status };
+      } else {
+        finalStatus = "GAGAL";
+        errorMessage = `Discord webhook mengembalikan HTTP ${discRes.status}.`;
+      }
+    } catch (err) {
+      finalStatus = "TIDAK_PASTI";
+      errorMessage = err instanceof Error ? err.message : "Network error saat menghubungi Discord.";
+    }
   }
 
   await prisma.contentItem.update({
@@ -1582,6 +1652,208 @@ export async function executePublishAttempt(params: {
   });
 
   return { ok: true, attemptId, status: finalStatus };
+}
+
+export async function generateAndSaveCampaignAssets(params: {
+  workspaceId: string;
+  brandId: string;
+  campaignId: string;
+  campaignTitle: string;
+  productId: string;
+  promoPriceIdr: number;
+  promoTerms: string;
+  quota: number;
+  periodDays: number;
+  budgetIdr: number;
+  voucherCode: string;
+  planSummary: CampaignPlanSummary;
+  contents: Array<{
+    title: string;
+    platform: "instagram" | "threads" | "tiktok" | "whatsapp";
+    format: "image_post" | "video_reel" | "text_broadcast";
+    copyText: string;
+    hooks: string[];
+    ctaText: string;
+    designGoal?: string;
+    onImageText?: string;
+    ratio?: "4:5" | "1:1" | "9:16" | "16:9";
+    storyboard?: Array<{ scene: number; visual: string; audio: string; durationSec: number }>;
+  }>;
+  actorName: string;
+  actorRoles: MemberRole[];
+  baseUrl?: string;
+}) {
+  const brand = await prisma.brand.findUnique({ where: { id: params.brandId } });
+  const product = await prisma.product.findUnique({ where: { id: params.productId } });
+  const accounts = await prisma.connectedAccount.findMany({
+    where: { workspaceId: params.workspaceId, brandId: params.brandId },
+  });
+
+  const slug = `${params.voucherCode.toLowerCase().replace(/[^a-z0-9]/g, "")}-${nanoid(4).toLowerCase()}`;
+  const lpId = `lp-${nanoid(8)}`;
+  const origin = params.baseUrl || process.env.APP_URL || "http://localhost:3000";
+  const landingUrl = `${origin}/p/${slug}?utm_source=instagram&utm_campaign=${slug}`;
+  const qrSvg = await QRCode.toString(landingUrl, { type: "svg", margin: 1, width: 180 });
+
+  await prisma.landingPage.create({
+    data: {
+      id: lpId,
+      workspaceId: params.workspaceId,
+      brandId: params.brandId,
+      campaignId: params.campaignId,
+      slug,
+      title: params.campaignTitle,
+      productId: params.productId,
+      promoPriceIdr: params.promoPriceIdr,
+      promoTerms: params.promoTerms,
+      quota: params.quota,
+      voucherCode: params.voucherCode.toUpperCase(),
+      whatsappNumber: "6281200008899",
+      utmSource: "instagram",
+      utmCampaign: slug,
+      qrSvg,
+      isPublished: false,
+      clickCount: 0,
+    },
+  });
+
+  const createdContentIds: string[] = [];
+  const createdDesignTaskIds: string[] = [];
+  const forbiddenClaims = parseJson<string[]>(brand?.forbiddenClaimsJson, []);
+
+  for (let idx = 0; idx < params.contents.length; idx++) {
+    const c = params.contents[idx];
+    const acc = accounts.find((a) => a.platform === c.platform);
+    const scheduledAt = new Date(Date.now() + (idx + 1) * 12 * 3600 * 1000).toISOString();
+    const contentId = `cnt-${nanoid(8)}`;
+    const versionHash = computeContentVersionHash({
+      assetVersion: 0,
+      copyText: c.copyText,
+      targetAccountId: acc?.id ?? null,
+      scheduledAt,
+      landingPageId: lpId,
+      maxBudgetIdr: idx === 0 ? params.budgetIdr : 0,
+    });
+
+    const claimResult = product
+      ? checkClaims({
+          copyText: c.copyText,
+          product: {
+            id: product.id,
+            workspaceId: product.workspaceId,
+            brandId: product.brandId,
+            name: product.name,
+            priceIdr: product.priceIdr,
+            hppIdr: product.hppIdr,
+            stock: product.stock,
+            dailyCapacity: product.dailyCapacity,
+            transactionFeeIdr: product.transactionFeeIdr,
+            photoUrl: product.photoUrl,
+            description: product.description,
+            promoTerms: product.promoTerms,
+            isActive: product.isActive,
+            createdAt: product.createdAt.toISOString(),
+          },
+          expectedPromoPriceIdr: params.promoPriceIdr,
+          forbiddenClaims,
+          ctaUrl: landingUrl,
+        })
+      : { passed: true, flags: [], checkedAt: new Date().toISOString() };
+
+    const isTextOnly = c.format === "text_broadcast";
+    const initialStatus: ContentStatus = isTextOnly ? "MENUNGGU_APPROVAL" : "MENUNGGU_DESIGN";
+
+    await prisma.contentItem.create({
+      data: {
+        id: contentId,
+        workspaceId: params.workspaceId,
+        brandId: params.brandId,
+        campaignId: params.campaignId,
+        title: c.title,
+        platform: c.platform,
+        format: c.format,
+        copyText: c.copyText,
+        hooksJson: JSON.stringify(c.hooks),
+        ctaText: c.ctaText,
+        targetAccountId: acc?.id ?? null,
+        scheduledAt,
+        landingPageId: lpId,
+        maxBudgetIdr: idx === 0 ? params.budgetIdr : 0,
+        version: 1,
+        versionHash,
+        status: initialStatus,
+        qcResultJson: isTextOnly
+          ? JSON.stringify({ passed: true, issues: [], checkedAt: new Date().toISOString() })
+          : null,
+        claimResultJson: JSON.stringify(claimResult),
+      },
+    });
+    createdContentIds.push(contentId);
+
+    if (!isTextOnly) {
+      const taskId = `task-${nanoid(8)}`;
+      await prisma.designTask.create({
+        data: {
+          id: taskId,
+          workspaceId: params.workspaceId,
+          brandId: params.brandId,
+          campaignId: params.campaignId,
+          contentItemId: contentId,
+          assignedToName: "Bima (Designer)",
+          briefJson: JSON.stringify({
+            goal: c.designGoal || params.campaignTitle,
+            keyMessage: c.title,
+            onImageText: c.onImageText || `${params.campaignTitle} | KODE: ${params.voucherCode}`,
+            sourceAssetNote: `Gunakan foto asli ${product?.name ?? "produk brand"} tanpa AI generatif.`,
+            ratio: c.ratio || (c.platform === "tiktok" ? "9:16" : "4:5"),
+            formatHint: c.platform === "instagram" ? "Wajib JPEG max 8 MB" : "MP4 / JPEG",
+            forbiddenClaims,
+          }),
+          storyboardJson: c.storyboard ? JSON.stringify(c.storyboard) : null,
+          targetRatio: c.ratio || (c.platform === "tiktok" ? "9:16" : "4:5"),
+          targetPlatform: c.platform,
+          currentVersion: 0,
+          status: "MENUNGGU_DESIGN",
+          deadline: new Date(Date.now() + 8 * 3600 * 1000).toISOString(),
+        },
+      });
+      createdDesignTaskIds.push(taskId);
+    }
+  }
+
+  await prisma.campaign.update({
+    where: { id: params.campaignId },
+    data: {
+      title: params.campaignTitle,
+      quota: params.quota,
+      periodDays: params.periodDays,
+      budgetIdr: params.budgetIdr,
+      status: "PRODUKSI",
+      planSummaryJson: JSON.stringify(params.planSummary),
+    },
+  });
+
+  await recordAuditLog({
+    workspaceId: params.workspaceId,
+    brandId: params.brandId,
+    actorName: params.actorName,
+    actorRole: params.actorRoles[0] ?? "MARKETER",
+    action: "AGENT_GENERATED_CAMPAIGN_ASSETS",
+    entityType: "CAMPAIGN",
+    entityId: params.campaignId,
+    metadata: {
+      createdContentIds,
+      createdDesignTaskIds,
+      landingPageSlug: slug,
+    },
+  });
+
+  return {
+    createdContentIds,
+    createdDesignTaskIds,
+    landingPageId: lpId,
+    landingPageSlug: slug,
+  };
 }
 
 export async function publishLandingPage(params: {

@@ -12,6 +12,7 @@ import {
   capturePublicLead,
   createCampaignWithStarterItems,
   executePublishAttempt,
+  generateAndSaveCampaignAssets,
   getRawSnapshot,
   getScopedContentItem,
   getWorkspaceSnapshotForRoles,
@@ -434,6 +435,50 @@ describe("Showcaller 20/20 Agent & System Test Suite (T3)", () => {
       // Strict tenant isolation: cannot access demo Kopi Senja content item
       const crossAccess = await getScopedContentItem(workspaceId, brandId, DEMO_IDS.contentIgId);
       expect(crossAccess).toBeNull();
+
+      // Verify generateAndSaveCampaignAssets writes real ContentItem, DesignTask, and LandingPage rows
+      const snapWithProd = await getWorkspaceSnapshotForRoles(roles, workspaceId, brandId);
+      const customProd = snapWithProd.products[0];
+      const genRes = await generateAndSaveCampaignAssets({
+        workspaceId,
+        brandId,
+        campaignId: campRes.campaignId,
+        campaignTitle: "Promo Roti Bakar Agent",
+        productId: customProd.id,
+        promoPriceIdr: 20000,
+        promoTerms: "Diskon 20% 3 hari",
+        quota: 30,
+        periodDays: 3,
+        budgetIdr: 300000,
+        voucherCode: "ROTI20",
+        planSummary: {
+          objective: "Naikkan penjualan Roti Bakar",
+          audienceInsight: "Karyawan & mahasiswa",
+          angle: "Hemat jam sore",
+          funnel: ["IG", "Landing", "WA"],
+          channelRoles: [{ platform: "instagram", role: "Feed promo", mode: "SANDBOX" }],
+          estimatedCostIdr: 300000,
+          riskNotes: ["Aman"],
+        },
+        contents: [
+          {
+            title: "IG Feed Roti Bakar",
+            platform: "instagram",
+            format: "image_post",
+            copyText: "Roti Bakar Cokelat cuma Rp20.000 selama 3 hari!",
+            hooks: ["Lapar sore?", "Hemat Rp5.000"],
+            ctaText: "Klaim Voucher",
+            ratio: "4:5",
+          },
+        ],
+        actorName: fullName,
+        actorRoles: roles,
+      });
+      expect(genRes.createdContentIds.length).toBe(1);
+      expect(genRes.createdDesignTaskIds.length).toBe(1);
+
+      const afterGen = await getWorkspaceSnapshotForRoles(roles, workspaceId, brandId);
+      expect(afterGen.landingPages.some((lp) => lp.slug === genRes.landingPageSlug && Boolean(lp.qrSvg))).toBe(true);
     } finally {
       await prisma.auditLog.deleteMany({ where: { workspaceId } });
       await prisma.message.deleteMany({ where: { workspaceId } });

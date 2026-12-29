@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   Activity,
   AlertTriangle,
@@ -34,6 +35,7 @@ export default function ChatWorkspacePage() {
   const [sending, setSending] = useState(false);
   const [rightTab, setRightTab] = useState<"trace" | "context">("trace");
   const [mobileRightOpen, setMobileRightOpen] = useState(false);
+  const [showExamples, setShowExamples] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [newCampOpen, setNewCampOpen] = useState(false);
@@ -601,6 +603,29 @@ export default function ChatWorkspacePage() {
                               ))}
                             </ul>
 
+                            {(card.kind === "PLAN_SUMMARY" || card.kind === "DESIGN_BRIEF") && (
+                              <div className="pt-2 border-t border-border flex flex-wrap gap-2">
+                                <Link
+                                  href="/workspace/design"
+                                  className="neo-pill bg-surface px-2.5 py-1 text-xs font-semibold"
+                                >
+                                  Buka Tugas Design
+                                </Link>
+                                <Link
+                                  href="/workspace/approval"
+                                  className="neo-pill bg-surface px-2.5 py-1 text-xs font-semibold"
+                                >
+                                  Buka Approval
+                                </Link>
+                                <Link
+                                  href="/workspace/landing"
+                                  className="neo-pill bg-surface px-2.5 py-1 text-xs font-semibold"
+                                >
+                                  Buka Landing &amp; QR
+                                </Link>
+                              </div>
+                            )}
+
                             {relatedChange &&
                               (relatedChange.status === "PENDING" ||
                                 relatedChange.status === "CONFLICT") && (
@@ -661,21 +686,35 @@ export default function ChatWorkspacePage() {
             </div>
           )}
 
-          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto py-0.5">
-            <span className="text-xs font-mono font-bold text-primary shrink-0">
-              IDE CEPAT:
-            </span>
-            {QUICK_PROMPTS.map((q) => (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="text-muted-foreground">
+                Ketik brief campaign bebas (produk, promo, kuota, durasi, budget).
+              </span>
               <button
-                key={q}
                 type="button"
-                disabled={sending}
-                onClick={() => void handleSend(q)}
-                className="neo-pill shrink-0 bg-background px-2.5 py-1 text-xs font-medium text-foreground disabled:opacity-50"
+                onClick={() => setShowExamples((v) => !v)}
+                className="font-mono underline text-foreground hover:text-primary shrink-0"
               >
-                {q.length > 42 ? `${q.slice(0, 42)}...` : q}
+                {showExamples ? "Tutup Contoh" : "Contoh Brief"}
               </button>
-            ))}
+            </div>
+
+            {showExamples && (
+              <div className="no-scrollbar flex items-center gap-2 overflow-x-auto py-0.5">
+                {QUICK_PROMPTS.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    disabled={sending}
+                    onClick={() => void handleSend(q)}
+                    className="neo-pill shrink-0 bg-background px-2.5 py-1 text-xs font-medium text-foreground disabled:opacity-50"
+                  >
+                    {q.length > 42 ? `${q.slice(0, 42)}...` : q}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <form
@@ -689,7 +728,7 @@ export default function ChatWorkspacePage() {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={`Tulis ide campaign atau instruksi sebagai ${persona}...`}
+              placeholder={`Tulis brief campaign atau instruksi sebagai ${persona}...`}
               className="flex-1 border-2 border-ink bg-input px-3 py-2 text-sm focus:outline-none focus:border-primary"
             />
             <button
