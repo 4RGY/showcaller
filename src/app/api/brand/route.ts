@@ -3,6 +3,7 @@ import { z } from "zod";
 import { bacaJson } from "@/lib/http";
 import { resolveActiveActor } from "@/lib/security/session";
 import {
+  createConnectedAccount,
   getWorkspaceSnapshotForRoles,
   toggleConnectedAccount,
   updateBrandProfile,
@@ -38,6 +39,15 @@ const BrandActionSchema = z.discriminatedUnion("action", [
     role: z.enum(["OWNER", "MARKETER", "DESIGNER"]).optional(),
     accountId: z.string().min(1),
     connect: z.boolean(),
+  }),
+  z.object({
+    action: z.literal("addAccount"),
+    role: z.enum(["OWNER", "MARKETER", "DESIGNER"]).optional(),
+    platform: z.enum(["instagram", "threads", "tiktok", "whatsapp"]),
+    accountHandle: z.string().trim().min(2, "Handle kanal minimal 2 karakter").max(80),
+    mode: z.enum(["LIVE", "TESTER", "SANDBOX"]).default("SANDBOX"),
+    accessScope: z.string().trim().max(120).optional(),
+    isConnected: z.boolean().optional(),
   }),
 ]);
 
@@ -83,6 +93,19 @@ export async function POST(req: Request) {
       stock: data.stock,
       dailyCapacity: data.dailyCapacity,
       promoTerms: data.promoTerms,
+      actorName: actor.actorName,
+      actorRoles: actor.actorRoles,
+    });
+    if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.statusCode });
+  } else if (data.action === "addAccount") {
+    const res = await createConnectedAccount({
+      workspaceId: actor.workspaceId,
+      brandId: actor.brandId,
+      platform: data.platform,
+      accountHandle: data.accountHandle,
+      mode: data.mode,
+      accessScope: data.accessScope,
+      isConnected: data.isConnected,
       actorName: actor.actorName,
       actorRoles: actor.actorRoles,
     });

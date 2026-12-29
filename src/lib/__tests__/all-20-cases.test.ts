@@ -11,6 +11,7 @@ import { sanitizeProductForRole } from "@/lib/security/rbac";
 import {
   capturePublicLead,
   createCampaignWithStarterItems,
+  createConnectedAccount,
   executePublishAttempt,
   generateAndSaveCampaignAssets,
   getRawSnapshot,
@@ -511,5 +512,48 @@ describe("Showcaller 20/20 Agent & System Test Suite (T3)", () => {
     expect(out.agentRun.promptTokens).toBe(0);
     expect(out.agentMessage.body.toLowerCase()).not.toContain("def ");
     expect(out.agentMessage.body.toLowerCase()).not.toContain("python");
+  });
+
+  it("Dashboard Channels: Marketer/Owner can add channel, duplicate returns 409, Designer returns 403", async () => {
+    const added = await createConnectedAccount({
+      platform: "tiktok",
+      accountHandle: "@kopisenja.live",
+      mode: "SANDBOX",
+      actorName: "Nadia (Marketer)",
+      actorRoles: ["MARKETER"],
+    });
+    expect(added.ok).toBe(true);
+
+    const snap = await getWorkspaceSnapshotForRoles(["MARKETER"]);
+    expect(
+      snap.connectedAccounts.some(
+        (acc) => acc.platform === "tiktok" && acc.accountHandle === "@kopisenja.live"
+      )
+    ).toBe(true);
+    expect(snap.auditLogs.some((log) => log.action === "ACCOUNT_ADDED")).toBe(true);
+
+    const duplicate = await createConnectedAccount({
+      platform: "tiktok",
+      accountHandle: "@KopiSenja.Live",
+      mode: "SANDBOX",
+      actorName: "Raka (Owner)",
+      actorRoles: ["ADMIN", "APPROVER"],
+    });
+    expect(duplicate.ok).toBe(false);
+    if (!duplicate.ok) {
+      expect(duplicate.statusCode).toBe(409);
+    }
+
+    const forbidden = await createConnectedAccount({
+      platform: "instagram",
+      accountHandle: "@bima.design",
+      mode: "SANDBOX",
+      actorName: "Bima (Designer)",
+      actorRoles: ["DESIGNER"],
+    });
+    expect(forbidden.ok).toBe(false);
+    if (!forbidden.ok) {
+      expect(forbidden.statusCode).toBe(403);
+    }
   });
 });

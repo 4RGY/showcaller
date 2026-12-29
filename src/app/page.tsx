@@ -79,7 +79,7 @@ export default function HomePage() {
             Buat Workspace
           </Link>
           <Link
-            href="/workspace/chat"
+            href="/workspace/dashboard"
             className="neo-btn inline-flex items-center gap-1.5 bg-signal px-3.5 py-2 font-bold text-signal-foreground"
           >
             <span>Buka Demo Studio</span>

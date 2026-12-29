@@ -2517,6 +2517,87 @@ export async function toggleConnectedAccount(params: {
   return { ok: true as const };
 }
 
+const DEFAULT_CHANNEL_SCOPES: Record<"instagram" | "threads" | "tiktok" | "whatsapp", string> = {
+  instagram: "pages_show_list, instagram_content_publish",
+  threads: "threads_basic, threads_content_publish",
+  tiktok: "video.upload (sandbox)",
+  whatsapp: "whatsapp_business_messaging",
+};
+
+export async function createConnectedAccount(params: {
+  workspaceId?: string;
+  brandId?: string;
+  platform: "instagram" | "threads" | "tiktok" | "whatsapp";
+  accountHandle: string;
+  mode: IntegrationMode;
+  accessScope?: string;
+  isConnected?: boolean;
+  actorName: string;
+  actorRoles: MemberRole[];
+}) {
+  if (
+    !canManageWorkspace(params.actorRoles) &&
+    !params.actorRoles.includes("APPROVER") &&
+    !params.actorRoles.includes("MARKETER")
+  ) {
+    return {
+      ok: false as const,
+      statusCode: 403,
+      error: "Peran Designer tidak diizinkan menambah kanal brand.",
+    };
+  }
+
+  const normalizedHandle = params.accountHandle.trim();
+  if (normalizedHandle.length < 2) {
+    return {
+      ok: false as const,
+      statusCode: 400,
+      error: "Handle atau nomor kanal minimal 2 karakter.",
+    };
+  }
+
+  const wsId = params.workspaceId ?? DEMO_IDS.workspaceId;
+  const bId = params.brandId ?? DEMO_IDS.brandId;
+
+  const existing = await prisma.connectedAccount.findMany({
+    where: { workspaceId: wsId, brandId: bId, platform: params.platform },
+  });
+  if (existing.some((a) => a.accountHandle.toLowerCase() === normalizedHandle.toLowerCase())) {
+    return {
+      ok: false as const,
+      statusCode: 409,
+      error: "Kanal dengan handle tersebut sudah terdaftar.",
+    };
+  }
+
+  const scope = params.accessScope?.trim() || DEFAULT_CHANNEL_SCOPES[params.platform];
+  const created = await prisma.connectedAccount.create({
+    data: {
+      id: `acc-${nanoid(8)}`,
+      workspaceId: wsId,
+      brandId: bId,
+      platform: params.platform,
+      accountHandle: normalizedHandle,
+      mode: params.mode,
+      accessScope: scope,
+      isConnected: params.isConnected ?? true,
+    },
+  });
+
+  await recordAuditLog({
+    workspaceId: wsId,
+    brandId: bId,
+    actorName: params.actorName,
+    actorRole: params.actorRoles[0] ?? "MARKETER",
+    action: "ACCOUNT_ADDED",
+    entityType: "CONNECTED_ACCOUNT",
+    entityId: created.id,
+    metadata: { platform: params.platform, handle: normalizedHandle, mode: params.mode },
+  });
+
+  return { ok: true as const, accountId: created.id };
+}
+
 export async function inviteMember(params: {
   workspaceId?: string;
   brandId?: string;

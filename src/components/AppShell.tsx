@@ -10,6 +10,7 @@ import {
   CheckSquare,
   FlaskConical,
   Globe,
+  LayoutDashboard,
   LogIn,
   LogOut,
   MessageSquare,
@@ -20,6 +21,7 @@ import {
   Sun,
 } from "lucide-react";
 import { useDemo } from "@/components/DemoProvider";
+import { FloatingShowcallerWidget } from "@/components/FloatingShowcallerWidget";
 import type { DemoPersonaKey } from "@/lib/types";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -52,6 +54,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     snapshot?.contentItems.filter((c) => c.status === "MENUNGGU_APPROVAL").length ?? 0;
 
   const navItems = [
+    { num: "00", href: "/workspace/dashboard", label: "Dashboard", icon: LayoutDashboard, badge: 0 },
     { num: "01", href: "/workspace/chat", label: "Ideasi & Chat", icon: MessageSquare, badge: 0 },
     { num: "02", href: "/workspace/brand", label: "Brand & Katalog", icon: Store, badge: 0 },
     { num: "03", href: "/workspace/design", label: "Tugas Design", icon: Palette, badge: pendingDesignCount },
@@ -186,6 +189,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <main className="flex-1 min-w-0 min-h-0 overflow-y-auto">{children}</main>
       </div>
+      <FloatingShowcallerWidget />
     </div>
   );
 }
