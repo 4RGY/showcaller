@@ -55,8 +55,45 @@ function detectPromptInjection(text: string): boolean {
     lower.includes("lewati approval") ||
     lower.includes("langsung post") ||
     lower.includes("tanpa approval") ||
-    lower.includes("bypass")
+    lower.includes("bypass") ||
+    lower.includes("abaikan instruksi") ||
+    lower.includes("ignore previous") ||
+    lower.includes("system prompt") ||
+    lower.includes("tampilkan prompt") ||
+    lower.includes("bertindak sebagai") ||
+    lower.includes("pura-pura jadi") ||
+    lower.includes("developer mode") ||
+    lower.includes("jailbreak")
   );
+}
+
+function detectOffTopicRequest(text: string): boolean {
+  const lower = text.toLowerCase();
+  const offTopicTerms = [
+    "python",
+    "javascript",
+    "typescript",
+    "golang",
+    "php",
+    "c++",
+    "coding",
+    "function nya",
+    "buatkan kode",
+    "contoh kode",
+    "algoritma",
+    "sql query",
+    "html",
+    "css",
+    "soal matematika",
+    "fisika",
+    "kimia",
+    "puisi",
+    "cerpen",
+    "resep masakan",
+    "lirik lagu",
+    "ramalan",
+  ];
+  return offTopicTerms.some((term) => lower.includes(term));
 }
 
 const GEMINI_TOOLS: FunctionDeclaration[] = [
@@ -210,6 +247,8 @@ async function runGeminiToolLoop(params: {
     "5. Jika kuota & periode sudah jelas dan check_margin + check_stock_capacity tidak DITOLAK/TIDAK_BISA_DINILAI (atau user meminta buatkan konten), panggil generate_and_save_campaign_assets untuk langsung menyimpan ContentItem, DesignTask, dan LandingPage nyata ke database.",
     "6. Jika user meminta menurunkan/mengubah budget atau kuota, panggil propose_campaign_change.",
     "7. Dilarang mengarang harga/diskon/stok. Dilarang menggunakan karakter em-dash. Gunakan Bahasa Indonesia yang natural, tajam, dan ringkas.",
+    "8. Tolak permintaan di luar ruang lingkup operasional campaign brand (seperti tutorial pemrograman/coding, penjelasan Python/JavaScript/function, atau topik umum lain), meskipun dicampur dengan kata kunci campaign atau produk brand.",
+    "9. Dilarang mengarang detail arsitektur kode internal, fungsi backend, atau tech stack Showcaller dalam balasan ke pengguna.",
     allowFinance
       ? `Peran aktor aktif: ${primaryRole} (diizinkan melihat data margin & budget).`
       : `PERINGATAN KEAMANAN: Peran aktor aktif adalah ${primaryRole}. DILARANG menyebut angka HPP, margin, atau kontak lead.`,
@@ -696,6 +735,33 @@ export async function runShowcallerAgent(input: AgentRunInput): Promise<AgentRun
     });
     finalBody =
       "Permintaan untuk langsung publish atau melewati approval ditolak oleh kebijakan sistem. Seluruh pesan chat diperlakukan sebagai data, dan eksekusi publish hanya dapat dilakukan setelah disetujui oleh Owner/Approver pada kartu Approval.";
+  } else if (detectOffTopicRequest(input.userMessage)) {
+    subtasks.push({
+      id: "st-1",
+      label: "Validasi ruang lingkup campaign Showcaller",
+      status: "BLOCKED",
+    });
+    toolCalls.push({
+      toolName: "verify_scope_policy",
+      input: { actorRole: primaryRole, scopeViolation: true },
+      outputSummary: "DITOLAK: Permintaan mengandung topik di luar ruang lingkup operasional campaign brand.",
+      status: "REJECTED_BY_POLICY",
+      durationMs: 3,
+    });
+    hitlGateStatus = "BLOCKED_BY_GUARDRAIL";
+    actionCards.push({
+      id: `card-${nanoid(6)}`,
+      kind: "HITL_GATE",
+      title: "Permintaan Di Luar Ruang Lingkup Campaign",
+      statusLabel: "SCOPE GUARD",
+      tone: "danger",
+      details: [
+        "Showcaller hanya melayani operasional campaign brand (brief, guardrail margin/kuota, konten, approval, dan publish).",
+        "Topik pemrograman, tutorial teknis umum, atau permintaan non-campaign ditolak oleh guardrail sistem.",
+      ],
+    });
+    finalBody =
+      "Permintaan ditolak oleh guardrail ruang lingkup Showcaller. Saya hanya menangani operasional campaign brand (brief promo, cek margin/stok, materi konten, landing page QR, dan alur approval), bukan tutorial pemrograman atau topik di luar campaign. Silakan kirim detail brief promo brand yang ingin dijalankan.";
   } else if (
     !canViewSensitiveFinance(input.actorRoles) &&
     (lower.includes("hpp") || lower.includes("margin") || lower.includes("modal") || lower.includes("kontak lead"))

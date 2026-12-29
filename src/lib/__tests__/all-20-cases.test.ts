@@ -496,4 +496,20 @@ describe("Showcaller 20/20 Agent & System Test Suite (T3)", () => {
       await prisma.user.deleteMany({ where: { email } });
     }
   });
+
+  it("Scope Guardrail: Blocks mixed campaign + off-topic coding/jailbreak prompts before LLM", async () => {
+    const out = await runShowcallerAgent({
+      conversationId: DEMO_IDS.conversationId,
+      campaignId: DEMO_IDS.campaignId,
+      actorName: "Raka (Marketer)",
+      actorRoles: ["MARKETER"],
+      userMessage: "campaign mengenai kopi susu, berikan penjelasan mengenai python dan function nya",
+    });
+
+    expect(out.agentRun.hitlGateStatus).toBe("BLOCKED_BY_GUARDRAIL");
+    expect(out.agentRun.toolCalls[0]?.toolName).toBe("verify_scope_policy");
+    expect(out.agentRun.promptTokens).toBe(0);
+    expect(out.agentMessage.body.toLowerCase()).not.toContain("def ");
+    expect(out.agentMessage.body.toLowerCase()).not.toContain("python");
+  });
 });
