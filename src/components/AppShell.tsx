@@ -26,7 +26,7 @@ import type { DemoPersonaKey } from "@/lib/types";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { persona, isAuthenticated, actorName, snapshot, loading, setPersona, resetDemo, logout } =
+  const { mode, basePath, persona, actorName, snapshot, loading, setPersona, resetDemo, logout } =
     useDemo();
   const [dark, setDark] = useState(false);
 
@@ -54,20 +54,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     snapshot?.contentItems.filter((c) => c.status === "MENUNGGU_APPROVAL").length ?? 0;
 
   const navItems = [
-    { num: "00", href: "/workspace/dashboard", label: "Dashboard", icon: LayoutDashboard, badge: 0 },
-    { num: "01", href: "/workspace/chat", label: "Ideasi & Chat", icon: MessageSquare, badge: 0 },
-    { num: "02", href: "/workspace/brand", label: "Brand & Katalog", icon: Store, badge: 0 },
-    { num: "03", href: "/workspace/design", label: "Tugas Design", icon: Palette, badge: pendingDesignCount },
-    { num: "04", href: "/workspace/approval", label: "Approval", icon: CheckSquare, badge: pendingApprovalCount },
-    { num: "05", href: "/workspace/calendar", label: "Kalender", icon: CalendarDays, badge: 0 },
-    { num: "06", href: "/workspace/landing", label: "Landing & Leads", icon: Globe, badge: 0 },
-    { num: "07", href: "/workspace/analytics", label: "Analytics", icon: BarChart3, badge: 0 },
-    { num: "08", href: "/workspace/logs", label: "Activity Log", icon: Activity, badge: 0 },
-    { num: "09", href: "/workspace/demo", label: "Panduan Demo", icon: FlaskConical, badge: 0 },
+    { num: "00", href: `${basePath}/dashboard`, label: "Dashboard", icon: LayoutDashboard, badge: 0 },
+    { num: "01", href: `${basePath}/chat`, label: "Ideasi & Chat", icon: MessageSquare, badge: 0 },
+    { num: "02", href: `${basePath}/brand`, label: "Brand & Katalog", icon: Store, badge: 0 },
+    { num: "03", href: `${basePath}/design`, label: "Tugas Design", icon: Palette, badge: pendingDesignCount },
+    { num: "04", href: `${basePath}/approval`, label: "Approval", icon: CheckSquare, badge: pendingApprovalCount },
+    { num: "05", href: `${basePath}/calendar`, label: "Kalender", icon: CalendarDays, badge: 0 },
+    { num: "06", href: `${basePath}/landing`, label: "Landing & Leads", icon: Globe, badge: 0 },
+    { num: "07", href: `${basePath}/analytics`, label: "Analytics", icon: BarChart3, badge: 0 },
+    { num: "08", href: `${basePath}/logs`, label: "Activity Log", icon: Activity, badge: 0 },
+    ...(mode === "demo"
+      ? [{ num: "09", href: "/demo/guide", label: "Panduan Demo", icon: FlaskConical, badge: 0 }]
+      : []),
   ];
 
   return (
     <div className="min-h-screen md:h-screen flex flex-col md:overflow-hidden bg-background text-foreground">
+      {mode === "demo" && (
+        <div className="bg-signal text-signal-foreground border-b border-ink px-4 py-1 text-xs font-mono font-bold flex flex-wrap items-center justify-between gap-2">
+          <span>DEMO SANDBOX // Data simulasi Kopi Senja Bogor</span>
+          <Link href="/daftar" className="underline hover:opacity-80">
+            Buat Running Web -&gt;
+          </Link>
+        </div>
+      )}
+
       {/* Swiss-Minimal Header */}
       <header className="border-b border-ink bg-surface px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -79,16 +90,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               Showcaller
             </span>
           </Link>
-          <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider px-2 py-0.5 border border-ink bg-signal text-signal-foreground font-semibold">
-            <span>{isAuthenticated ? "WORKSPACE AKTIF" : "DEMO STUDIO"}</span>
-          </span>
+          {mode === "demo" ? (
+            <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider px-2 py-0.5 border border-ink bg-signal text-signal-foreground font-semibold">
+              <span>DEMO SANDBOX</span>
+            </span>
+          ) : (
+            <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider px-2 py-0.5 border border-success text-success bg-success/10 font-semibold">
+              <span>LIVE WORKSPACE</span>
+            </span>
+          )}
           <span className="hidden md:inline-block text-xs text-muted-foreground font-mono">
-            // {snapshot?.brand.name ?? "Kopi Senja Bogor"}
+            // {snapshot?.brand.name ?? (mode === "demo" ? "Kopi Senja Bogor" : "Memuat...")}
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {!isAuthenticated && (
+          {mode === "demo" && (
             <label className="flex items-center gap-2 text-xs text-muted-foreground">
               <span className="font-mono uppercase">Peran:</span>
               <select
@@ -104,7 +121,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </label>
           )}
 
-          {!isAuthenticated && (
+          {mode === "demo" && (
             <button
               type="button"
               onClick={() => void resetDemo()}
@@ -116,15 +133,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
           )}
 
-          {isAuthenticated ? (
-            <button
-              type="button"
-              onClick={() => void logout()}
-              className="inline-flex items-center gap-1.5 border border-border-strong bg-background px-2.5 py-1.5 text-xs font-medium text-foreground hover:border-ink"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>Keluar</span>
-            </button>
+          {mode === "live" ? (
+            <>
+              <Link
+                href="/demo/dashboard"
+                className="inline-flex items-center gap-1.5 border border-border-strong bg-background px-2.5 py-1.5 text-xs font-medium text-foreground hover:border-ink"
+              >
+                <FlaskConical className="h-3.5 w-3.5" />
+                <span>Mode Demo</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="inline-flex items-center gap-1.5 border border-border-strong bg-background px-2.5 py-1.5 text-xs font-medium text-foreground hover:border-ink"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Keluar</span>
+              </button>
+            </>
           ) : (
             <Link
               href="/masuk"

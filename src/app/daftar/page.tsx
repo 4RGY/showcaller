@@ -27,7 +27,7 @@ export default function RegisterPage() {
         setError(json.error ?? "Pendaftaran gagal.");
         return;
       }
-      window.location.href = json.redirect || "/workspace/chat";
+      window.location.href = json.redirect || "/workspace/dashboard";
     } finally {
       setBusy(false);
     }
@@ -118,7 +118,7 @@ export default function RegisterPage() {
           <Link href="/masuk" className="text-primary underline font-semibold">
             Sudah punya akun? Masuk
           </Link>
-          <Link href="/workspace/chat" className="text-muted-foreground underline">
+          <Link href="/demo/dashboard" className="text-muted-foreground underline">
             Demo Studio
           </Link>
         </div>

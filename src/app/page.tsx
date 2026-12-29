@@ -79,10 +79,10 @@ export default function HomePage() {
             Buat Workspace
           </Link>
           <Link
-            href="/workspace/dashboard"
+            href="/demo/dashboard"
             className="neo-btn inline-flex items-center gap-1.5 bg-signal px-3.5 py-2 font-bold text-signal-foreground"
           >
-            <span>Buka Demo Studio</span>
+            <span>Buka Demo Sandbox</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </nav>
@@ -114,14 +114,14 @@ export default function HomePage() {
                   href="/daftar"
                   className="neo-btn inline-flex items-center gap-2 bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground"
                 >
-                  <span>Buat Workspace Brand</span>
+                  <span>Buat Workspace (Running Web)</span>
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <Link
-                  href="/workspace/chat"
+                  href="/demo/dashboard"
                   className="neo-btn inline-flex items-center gap-2 bg-surface px-5 py-2.5 text-sm font-bold text-foreground"
                 >
-                  <span>Uji 1-Click Demo Mode</span>
+                  <span>Uji 1-Click Demo Sandbox</span>
                 </Link>
               </div>
 
@@ -159,7 +159,7 @@ export default function HomePage() {
               </h2>
             </div>
             <Link
-              href="/workspace/demo"
+              href="/demo/guide"
               className="text-xs font-mono uppercase underline text-foreground hover:text-primary"
             >
               Panduan Smoke Test (3 Menit)

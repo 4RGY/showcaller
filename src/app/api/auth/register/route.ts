@@ -44,7 +44,7 @@ export async function POST(req: Request) {
 
   const response = NextResponse.json({
     ok: true,
-    redirect: "/workspace/chat",
+    redirect: "/workspace/dashboard",
     user: res.user,
   });
   response.cookies.set(SESSION_COOKIE_NAME, token, {

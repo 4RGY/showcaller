@@ -24,7 +24,7 @@ export default function LoginPage() {
         setError(json.error ?? "Login gagal.");
         return;
       }
-      window.location.href = json.redirect || "/workspace/chat";
+      window.location.href = json.redirect || "/workspace/dashboard";
     } finally {
       setBusy(false);
     }
@@ -82,7 +82,7 @@ export default function LoginPage() {
           <Link href="/daftar" className="text-primary underline font-semibold">
             Buat Workspace Baru
           </Link>
-          <Link href="/workspace/chat" className="text-muted-foreground underline">
+          <Link href="/demo/dashboard" className="text-muted-foreground underline">
             Kembali ke Demo Studio
           </Link>
         </div>

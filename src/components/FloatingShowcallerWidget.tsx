@@ -17,7 +17,7 @@ import { fmtWib } from "@/lib/format";
 
 export function FloatingShowcallerWidget() {
   const pathname = usePathname();
-  const { persona, snapshot, setSnapshot } = useDemo();
+  const { mode, basePath, apiHeaders, persona, snapshot, setSnapshot } = useDemo();
 
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"pulse" | "chat">("pulse");
@@ -38,7 +38,7 @@ export function FloatingShowcallerWidget() {
     }
   }, [open, tab, recentMessages.length]);
 
-  if (!snapshot || pathname === "/workspace/chat") {
+  if (!snapshot || pathname === `${basePath}/chat`) {
     return null;
   }
 
@@ -91,9 +91,9 @@ export function FloatingShowcallerWidget() {
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...apiHeaders },
         body: JSON.stringify({
-          role: persona,
+          role: mode === "demo" ? persona : undefined,
           message: trimmed,
           conversationId: snapshot.conversations[0]?.id,
           campaignId: snapshot.campaigns[0]?.id,
@@ -179,7 +179,7 @@ export function FloatingShowcallerWidget() {
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <Link
-                href="/workspace/chat"
+                href={`${basePath}/chat`}
                 className="border border-surface/40 px-2 py-1 text-xs font-mono hover:bg-primary hover:text-primary-foreground"
               >
                 Full Chat

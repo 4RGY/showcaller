@@ -6,7 +6,8 @@ import { getWorkspaceSnapshotForRoles, resetDemoWorkspace } from "@/lib/store";
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const roleParam = url.searchParams.get("role");
-  const actor = await resolveActiveActor(roleParam);
+  const forceDemo = url.searchParams.get("mode") === "demo";
+  const actor = await resolveActiveActor(roleParam, { forceDemo });
   const snapshot = await getWorkspaceSnapshotForRoles(
     actor.actorRoles,
     actor.workspaceId,
@@ -34,7 +35,7 @@ export async function POST(req: Request) {
   }
 
   await resetDemoWorkspace();
-  const actor = await resolveActiveActor(parsed.data.role ?? "MARKETER");
+  const actor = await resolveActiveActor(parsed.data.role ?? "MARKETER", { forceDemo: true });
   const snapshot = await getWorkspaceSnapshotForRoles(
     actor.actorRoles,
     actor.workspaceId,

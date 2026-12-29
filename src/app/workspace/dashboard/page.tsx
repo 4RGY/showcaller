@@ -9,6 +9,7 @@ import {
   BarChart3,
   CheckCircle2,
   Clock,
+  MessageSquare,
   Plus,
   Radio,
   RefreshCw,
@@ -50,12 +51,13 @@ function countByStatus(statuses: ContentStatus[], group: ContentStatus[]) {
 }
 
 export default function WorkspaceDashboardPage() {
-  const { persona, actorRoles, snapshot, setSnapshot } = useDemo();
+  const { mode, basePath, apiHeaders, persona, actorRoles, snapshot, setSnapshot } = useDemo();
 
   const [showAddChannel, setShowAddChannel] = useState(false);
   const [platform, setPlatform] = useState<ChannelPlatform>("instagram");
   const [accountHandle, setAccountHandle] = useState("");
-  const [mode, setMode] = useState<Exclude<IntegrationMode, "UNCONNECTED">>("SANDBOX");
+  const [integrationMode, setIntegrationMode] =
+    useState<Exclude<IntegrationMode, "UNCONNECTED">>("SANDBOX");
   const [accessScope, setAccessScope] = useState("");
   const [channelBusy, setChannelBusy] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -117,7 +119,7 @@ export default function WorkspaceDashboardPage() {
           .slice(0, 2)
           .map((c) => `${c.title} (${c.platform})`)
           .join(", "),
-        href: "/workspace/approval",
+        href: `${basePath}/approval`,
         tone: "primary",
       });
     }
@@ -132,7 +134,7 @@ export default function WorkspaceDashboardPage() {
         tag: "DESIGN",
         title: `${task.status === "PERLU_REVISI" ? "Revisi design" : "Antrean design"}: ${task.targetPlatform.toUpperCase()} (${task.targetRatio})`,
         detail: `PIC: ${task.assignedToName}. ${deadlineNote}`,
-        href: "/workspace/design",
+        href: `${basePath}/design`,
         tone: task.status === "PERLU_REVISI" ? "warn" : "signal",
       });
     }
@@ -149,7 +151,7 @@ export default function WorkspaceDashboardPage() {
           .slice(0, 2)
           .map((p) => `${p.fieldName}: ${p.newValue}`)
           .join(" | "),
-        href: "/workspace/chat",
+        href: `${basePath}/chat`,
         tone: "warn",
       });
     }
@@ -164,7 +166,7 @@ export default function WorkspaceDashboardPage() {
           tag: "KATALOG",
           title: `${incompleteProducts.length} produk belum memiliki HPP atau stok lengkap`,
           detail: `${incompleteProducts.map((p) => p.name).join(", ")}. Lengkapi agar guardrail margin aktif.`,
-          href: "/workspace/brand",
+          href: `${basePath}/brand`,
           tone: "neutral",
         });
       }
@@ -183,7 +185,7 @@ export default function WorkspaceDashboardPage() {
     }
 
     return items;
-  }, [snapshot, isDesignerOnly]);
+  }, [snapshot, isDesignerOnly, basePath]);
 
   if (!snapshot) {
     return (
@@ -227,7 +229,6 @@ export default function WorkspaceDashboardPage() {
 
   const connectedCount = snapshot.connectedAccounts.filter((a) => a.isConnected).length;
   const totalChannels = snapshot.connectedAccounts.length;
-
   const contentTitleMap = new Map(snapshot.contentItems.map((c) => [c.id, c]));
 
   const handleSimulate = async () => {
@@ -236,8 +237,11 @@ export default function WorkspaceDashboardPage() {
     try {
       const res = await fetch("/api/analytics/simulate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role: persona, action: "simulate_7d" }),
+        headers: { "Content-Type": "application/json", ...apiHeaders },
+        body: JSON.stringify({
+          role: mode === "demo" ? persona : undefined,
+          action: "simulate_7d",
+        }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -246,7 +250,11 @@ export default function WorkspaceDashboardPage() {
       }
       if (json.snapshot) {
         setSnapshot(json.snapshot);
-        setSimFeedback("Simulasi 7 hari selesai diperbarui dan ditandai sebagai SIMULASI.");
+        setSimFeedback(
+          mode === "demo"
+            ? "Simulasi 7 hari selesai diperbarui dan ditandai sebagai SIMULASI."
+            : "Proyeksi 7 hari selesai dibuat (ditandai SIMULASI hingga API live ditarik)."
+        );
       }
     } finally {
       setSimBusy(false);
@@ -261,13 +269,13 @@ export default function WorkspaceDashboardPage() {
     try {
       const res = await fetch("/api/brand", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...apiHeaders },
         body: JSON.stringify({
           action: "addAccount",
-          role: persona,
+          role: mode === "demo" ? persona : undefined,
           platform,
           accountHandle,
-          mode,
+          mode: integrationMode,
           accessScope: accessScope.trim() || undefined,
           isConnected: true,
         }),
@@ -283,7 +291,7 @@ export default function WorkspaceDashboardPage() {
       setShowAddChannel(false);
       setChannelFeedback({
         ok: true,
-        text: `Kanal ${PLATFORM_LABELS[platform]} berhasil ditambahkan ke workspace.`,
+        text: `Kanal ${PLATFORM_LABELS[platform]} berhasil ditambahkan ke ${snapshot.brand.name}.`,
       });
     } finally {
       setChannelBusy(false);
@@ -297,10 +305,10 @@ export default function WorkspaceDashboardPage() {
     try {
       const res = await fetch("/api/brand", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...apiHeaders },
         body: JSON.stringify({
           action: "toggleAccount",
-          role: persona,
+          role: mode === "demo" ? persona : undefined,
           accountId,
           connect,
         }),
@@ -316,7 +324,6 @@ export default function WorkspaceDashboardPage() {
     }
   };
 
-  // Chart geometry constants
   const svgW = 600;
   const svgH = 210;
   const padLeft = 42;
@@ -325,10 +332,7 @@ export default function WorkspaceDashboardPage() {
   const padBottom = 30;
   const plotW = svgW - padLeft - padRight;
   const plotH = svgH - padTop - padBottom;
-  const maxVal = Math.max(
-    10,
-    ...chartSeries.flatMap((d) => [d.igClicks, d.ttClicks])
-  );
+  const maxVal = Math.max(10, ...chartSeries.flatMap((d) => [d.igClicks, d.ttClicks]));
   const niceMax = Math.ceil(maxVal / 10) * 10;
   const stepX = chartSeries.length > 0 ? plotW / chartSeries.length : plotW;
   const activePoint =
@@ -353,108 +357,111 @@ export default function WorkspaceDashboardPage() {
     .join(" ");
 
   return (
-    <div className="p-4 sm:p-6 max-w-7xl space-y-6 pb-24">
-      {/* Header Strip */}
-      <header className="border-b-2 border-ink pb-4 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-mono uppercase tracking-widest text-muted-foreground">
-            00 / WORKSPACE DASHBOARD // {snapshot.brand.name}
-          </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold uppercase tracking-tight mt-0.5">
-            Control Room Campaign
-          </h1>
-          <p className="text-xs text-muted-foreground mt-1">
-            Ringkasan kanal brand, analitik performa, reminder prioritas, dan jejak approval dalam satu layar.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            disabled={simBusy}
-            onClick={() => void handleSimulate()}
-            className="inline-flex items-center gap-1.5 border border-ink bg-surface px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${simBusy ? "animate-spin" : ""}`} />
-            <span>{simBusy ? "Menjalankan..." : "Simulasi 7 Hari"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowAddChannel((v) => !v)}
-            className="neo-btn inline-flex items-center gap-1.5 bg-signal px-3.5 py-2 text-xs font-bold text-signal-foreground"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>{showAddChannel ? "Tutup Form Kanal" : "Tambah Kanal"}</span>
-          </button>
-        </div>
-      </header>
-
+    <div className="p-4 sm:p-6 max-w-7xl space-y-4 pb-24">
       {simFeedback && (
-        <div className="border border-ink bg-surface px-3.5 py-2.5 text-xs border-l-4 border-l-primary flex items-center justify-between gap-2">
+        <div className="border-2 border-ink bg-surface px-3.5 py-2.5 text-xs border-l-4 border-l-primary flex items-center justify-between gap-2">
           <span>{simFeedback}</span>
-          <Link href="/workspace/analytics" className="font-mono font-bold underline shrink-0">
+          <Link href={`${basePath}/analytics`} className="font-mono font-bold underline shrink-0">
             Buka Analytics
           </Link>
         </div>
       )}
 
-      {/* Row 1: Asymmetric 12-Col Bento (7 Cols Analytics + 5 Cols Kanal Brand) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left 7 cols: Ringkasan Analitik & Chart */}
-        <section className="lg:col-span-7 border-2 border-ink bg-surface">
-          <div className="border-b border-ink px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-background/60">
-            <div className="flex items-center gap-2">
-              <BarChart3 className="h-4 w-4 text-primary" />
-              <h2 className="font-display text-sm font-bold uppercase tracking-tight">
-                Analitik Ringkas &amp; Pipeline Konten
-              </h2>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-mono px-2 py-0.5 border border-ink bg-surface font-semibold">
-                {hasSnapshots ? "SIMULASI 7 HARI" : "MENUNGGU DATA API"}
+      {/* 12-Column Swiss-Constructivist Bento Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* BENTO CELL 1 (4 Cols): Brand & Mode Command Tile */}
+        <section className="lg:col-span-4 border-2 border-ink bg-ink text-accent-foreground p-5 flex flex-col justify-between gap-4">
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-xs uppercase tracking-widest opacity-80">
+                00 / CONTROL ROOM
               </span>
-              <Link
-                href="/workspace/analytics"
-                className="inline-flex items-center gap-1 text-xs font-mono font-semibold hover:text-primary"
-              >
-                <span>Detail</span>
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </Link>
+              {mode === "demo" ? (
+                <span className="font-mono text-xs font-bold px-2 py-0.5 border border-ink bg-signal text-signal-foreground">
+                  DEMO SANDBOX
+                </span>
+              ) : (
+                <span className="font-mono text-xs font-bold px-2 py-0.5 border border-ink bg-success text-white">
+                  LIVE WORKSPACE
+                </span>
+              )}
+            </div>
+
+            <div>
+              <h1 className="font-display text-2xl font-bold uppercase tracking-tight leading-tight">
+                {snapshot.brand.name}
+              </h1>
+              <p className="text-xs font-mono opacity-80 mt-1.5">
+                {snapshot.brand.region || "Indonesia"} | Min Margin {snapshot.brand.minMarginPct}% |{" "}
+                {snapshot.campaigns.length} Campaign
+              </p>
             </div>
           </div>
 
-          {/* 4 Swiss Hairline KPI Tiles */}
+          <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-current/20">
+            <button
+              type="button"
+              onClick={() => {
+                setShowAddChannel((v) => !v);
+                document.getElementById("kanal-brand-panel")?.scrollIntoView({ behavior: "smooth" });
+              }}
+              className="neo-btn inline-flex items-center gap-1.5 bg-signal px-3.5 py-2 text-xs font-bold text-signal-foreground"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{showAddChannel ? "Tutup Form Kanal" : "Tambah Kanal"}</span>
+            </button>
+
+            {mode === "demo" ? (
+              <button
+                type="button"
+                disabled={simBusy}
+                onClick={() => void handleSimulate()}
+                className="inline-flex items-center gap-1.5 border border-current/40 px-3 py-2 text-xs font-semibold hover:bg-primary hover:text-primary-foreground hover:border-primary disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${simBusy ? "animate-spin" : ""}`} />
+                <span>{simBusy ? "Menjalankan..." : "Simulasi 7 Hari"}</span>
+              </button>
+            ) : (
+              <Link
+                href={`${basePath}/chat`}
+                className="inline-flex items-center gap-1.5 border border-current/40 px-3 py-2 text-xs font-semibold hover:bg-primary hover:text-primary-foreground hover:border-primary"
+              >
+                <MessageSquare className="h-3.5 w-3.5" />
+                <span>Buka Ideasi &amp; Chat</span>
+              </Link>
+            )}
+          </div>
+        </section>
+
+        {/* BENTO CELL 2 (8 Cols): KPI Strip + Content Pipeline */}
+        <section className="lg:col-span-8 border-2 border-ink bg-surface flex flex-col justify-between">
           <div className="grid grid-cols-2 sm:grid-cols-4 border-b border-ink divide-y sm:divide-y-0 sm:divide-x divide-border tabular-nums">
-            <div className="p-3.5">
+            <div className="p-4">
               <p className="text-xs font-mono uppercase text-muted-foreground">Impresi</p>
-              <p className="font-display text-xl font-bold mt-1">
-                {fmtNum(totalImpressions)}
-              </p>
+              <p className="font-display text-2xl font-bold mt-1">{fmtNum(totalImpressions)}</p>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {hasSnapshots ? "IG + TikTok" : "Belum tersedia"}
               </p>
             </div>
-            <div className="p-3.5">
+            <div className="p-4">
               <p className="text-xs font-mono uppercase text-muted-foreground">Total Klik</p>
-              <p className="font-display text-xl font-bold mt-1">
-                {fmtNum(totalClicks)}
-              </p>
+              <p className="font-display text-2xl font-bold mt-1">{fmtNum(totalClicks)}</p>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {hasSnapshots ? `${chartSeries.length} hari tercatat` : "Belum tersedia"}
               </p>
             </div>
-            <div className="p-3.5">
+            <div className="p-4">
               <p className="text-xs font-mono uppercase text-muted-foreground">Leads Masuk</p>
-              <p className="font-display text-xl font-bold mt-1">
+              <p className="font-display text-2xl font-bold mt-1">
                 {fmtNum(snapshot.leads.length)}
               </p>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {simulatedLeads > 0 ? `+ ${fmtNum(simulatedLeads)} simulasi` : "Leads landing QR"}
               </p>
             </div>
-            <div className="p-3.5">
+            <div className="p-4">
               <p className="text-xs font-mono uppercase text-muted-foreground">Estimasi Spend</p>
-              <p className="font-display text-lg font-bold mt-1 truncate">
+              <p className="font-display text-xl font-bold mt-1 truncate">
                 {isDesignerOnly ? "Tersembunyi" : fmtIdr(totalSpend)}
               </p>
               <p className="text-xs text-muted-foreground mt-0.5">
@@ -463,8 +470,111 @@ export default function WorkspaceDashboardPage() {
             </div>
           </div>
 
-          {/* Interactive SVG Chart */}
-          <div className="p-4 space-y-3 border-b border-ink">
+          <div className="p-4 space-y-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono uppercase font-bold text-muted-foreground">
+                Pipeline Konten ({snapshot.contentItems.length} item)
+              </span>
+              <Link
+                href={`${basePath}/calendar`}
+                className="font-mono underline hover:text-primary"
+              >
+                Lihat Kalender
+              </Link>
+            </div>
+            <div className="h-3 w-full border border-ink bg-background flex overflow-hidden">
+              {designDraftCount > 0 && (
+                <div
+                  className="bg-signal h-full"
+                  style={{ width: `${(designDraftCount / totalContent) * 100}%` }}
+                  title={`Design / Draft: ${designDraftCount}`}
+                />
+              )}
+              {approvalCount > 0 && (
+                <div
+                  className="bg-primary h-full"
+                  style={{ width: `${(approvalCount / totalContent) * 100}%` }}
+                  title={`Menunggu Approval: ${approvalCount}`}
+                />
+              )}
+              {liveOrScheduledCount > 0 && (
+                <div
+                  className="bg-success h-full"
+                  style={{ width: `${(liveOrScheduledCount / totalContent) * 100}%` }}
+                  title={`Terjadwal / Tayang: ${liveOrScheduledCount}`}
+                />
+              )}
+              {issueCount > 0 && (
+                <div
+                  className="bg-ink h-full"
+                  style={{ width: `${(issueCount / totalContent) * 100}%` }}
+                  title={`Revisi / Ditolak: ${issueCount}`}
+                />
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2 pt-0.5">
+              <Link
+                href={`${basePath}/design`}
+                className="inline-flex items-center gap-1.5 border border-border bg-background px-2.5 py-1 hover:border-ink"
+              >
+                <span className="h-2 w-2 bg-signal border border-ink" />
+                <span>Design &amp; Draft:</span>
+                <strong className="font-mono">{designDraftCount}</strong>
+              </Link>
+              <Link
+                href={`${basePath}/approval`}
+                className="inline-flex items-center gap-1.5 border border-border bg-background px-2.5 py-1 hover:border-ink"
+              >
+                <span className="h-2 w-2 bg-primary border border-ink" />
+                <span>Menunggu Approval:</span>
+                <strong className="font-mono">{approvalCount}</strong>
+              </Link>
+              <Link
+                href={`${basePath}/calendar`}
+                className="inline-flex items-center gap-1.5 border border-border bg-background px-2.5 py-1 hover:border-ink"
+              >
+                <span className="h-2 w-2 bg-success border border-ink" />
+                <span>Terjadwal / Tayang:</span>
+                <strong className="font-mono">{liveOrScheduledCount}</strong>
+              </Link>
+              {issueCount > 0 && (
+                <Link
+                  href={`${basePath}/design`}
+                  className="inline-flex items-center gap-1.5 border border-border bg-background px-2.5 py-1 hover:border-ink"
+                >
+                  <span className="h-2 w-2 bg-ink" />
+                  <span>Revisi / Tertahan:</span>
+                  <strong className="font-mono">{issueCount}</strong>
+                </Link>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* BENTO CELL 3 (7 Cols): Analitik & Tren Klik Harian */}
+        <section className="lg:col-span-7 border-2 border-ink bg-surface">
+          <div className="border-b border-ink px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-background/60">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="h-4 w-4 text-primary" />
+              <h2 className="font-display text-sm font-bold uppercase tracking-tight">
+                Analitik &amp; Tren Klik Harian
+              </h2>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-mono px-2 py-0.5 border border-ink bg-surface font-semibold">
+                {hasSnapshots ? "SIMULASI 7 HARI" : "DATA LIVE / BELUM TERSEDIA"}
+              </span>
+              <Link
+                href={`${basePath}/analytics`}
+                className="inline-flex items-center gap-1 text-xs font-mono font-semibold hover:text-primary"
+              >
+                <span>Detail</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </div>
+
+          <div className="p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-4 font-mono">
                 <span className="inline-flex items-center gap-1.5">
@@ -628,7 +738,7 @@ export default function WorkspaceDashboardPage() {
                     Grafik Klik Harian Belum Tersedia
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Metrik platform eksternal belum ditarik. Jalankan simulasi 7 hari untuk melihat visualisasi tren klik IG vs TikTok Sandbox.
+                    Metrik platform eksternal belum ditarik. Jalankan proyeksi untuk melihat visualisasi tren klik IG vs TikTok.
                   </p>
                 </div>
                 <button
@@ -637,92 +747,14 @@ export default function WorkspaceDashboardPage() {
                   onClick={() => void handleSimulate()}
                   className="neo-pill bg-signal px-3 py-1.5 text-xs font-bold text-signal-foreground shrink-0"
                 >
-                  Jalankan Simulasi
+                  {mode === "demo" ? "Jalankan Simulasi 7 Hari" : "Jalankan Proyeksi 7 Hari"}
                 </button>
               </div>
             )}
           </div>
-
-          {/* Content Pipeline Distribution */}
-          <div className="p-4 space-y-2.5 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="font-mono uppercase font-bold text-muted-foreground">
-                Distribusi Pipeline Konten ({snapshot.contentItems.length} item)
-              </span>
-              <Link href="/workspace/calendar" className="font-mono underline hover:text-primary">
-                Lihat Kalender
-              </Link>
-            </div>
-            <div className="h-3 w-full border border-ink bg-background flex overflow-hidden">
-              {designDraftCount > 0 && (
-                <div
-                  className="bg-signal h-full"
-                  style={{ width: `${(designDraftCount / totalContent) * 100}%` }}
-                  title={`Design / Draft: ${designDraftCount}`}
-                />
-              )}
-              {approvalCount > 0 && (
-                <div
-                  className="bg-primary h-full"
-                  style={{ width: `${(approvalCount / totalContent) * 100}%` }}
-                  title={`Menunggu Approval: ${approvalCount}`}
-                />
-              )}
-              {liveOrScheduledCount > 0 && (
-                <div
-                  className="bg-success h-full"
-                  style={{ width: `${(liveOrScheduledCount / totalContent) * 100}%` }}
-                  title={`Terjadwal / Tayang: ${liveOrScheduledCount}`}
-                />
-              )}
-              {issueCount > 0 && (
-                <div
-                  className="bg-ink h-full"
-                  style={{ width: `${(issueCount / totalContent) * 100}%` }}
-                  title={`Revisi / Ditolak: ${issueCount}`}
-                />
-              )}
-            </div>
-            <div className="flex flex-wrap gap-2 pt-1">
-              <Link
-                href="/workspace/design"
-                className="inline-flex items-center gap-1.5 border border-border bg-background px-2.5 py-1 hover:border-ink"
-              >
-                <span className="h-2 w-2 bg-signal border border-ink" />
-                <span>Design &amp; Draft:</span>
-                <strong className="font-mono">{designDraftCount}</strong>
-              </Link>
-              <Link
-                href="/workspace/approval"
-                className="inline-flex items-center gap-1.5 border border-border bg-background px-2.5 py-1 hover:border-ink"
-              >
-                <span className="h-2 w-2 bg-primary border border-ink" />
-                <span>Menunggu Approval:</span>
-                <strong className="font-mono">{approvalCount}</strong>
-              </Link>
-              <Link
-                href="/workspace/calendar"
-                className="inline-flex items-center gap-1.5 border border-border bg-background px-2.5 py-1 hover:border-ink"
-              >
-                <span className="h-2 w-2 bg-success border border-ink" />
-                <span>Terjadwal / Tayang:</span>
-                <strong className="font-mono">{liveOrScheduledCount}</strong>
-              </Link>
-              {issueCount > 0 && (
-                <Link
-                  href="/workspace/design"
-                  className="inline-flex items-center gap-1.5 border border-border bg-background px-2.5 py-1 hover:border-ink"
-                >
-                  <span className="h-2 w-2 bg-ink" />
-                  <span>Revisi / Tertahan:</span>
-                  <strong className="font-mono">{issueCount}</strong>
-                </Link>
-              )}
-            </div>
-          </div>
         </section>
 
-        {/* Right 5 cols: Kanal Brand & Tambah Kanal */}
+        {/* BENTO CELL 4 (5 Cols): Kanal Brand & Tambah Kanal */}
         <section id="kanal-brand-panel" className="lg:col-span-5 border-2 border-ink bg-surface">
           <div className="border-b border-ink px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-background/60">
             <div className="flex items-center gap-2">
@@ -801,9 +833,11 @@ export default function WorkspaceDashboardPage() {
                         </label>
                         <select
                           id="kanal-mode"
-                          value={mode}
+                          value={integrationMode}
                           onChange={(e) =>
-                            setMode(e.target.value as Exclude<IntegrationMode, "UNCONNECTED">)
+                            setIntegrationMode(
+                              e.target.value as Exclude<IntegrationMode, "UNCONNECTED">
+                            )
                           }
                           className="w-full border border-ink bg-input px-2.5 py-1.5"
                         >
@@ -827,7 +861,7 @@ export default function WorkspaceDashboardPage() {
                         value={accountHandle}
                         onChange={(e) => setAccountHandle(e.target.value)}
                         placeholder={
-                          platform === "whatsapp" ? "+6281234567890" : "@kopisenja.promo"
+                          platform === "whatsapp" ? "+6281234567890" : "@brandkamu.id"
                         }
                         className="w-full border border-ink bg-input px-2.5 py-1.5 font-mono"
                       />
@@ -869,74 +903,77 @@ export default function WorkspaceDashboardPage() {
               </div>
             )}
 
-            <div className="divide-y divide-border border border-border">
-              {snapshot.connectedAccounts.map((acc) => (
-                <div
-                  key={acc.id}
-                  className="p-3 flex flex-wrap items-center justify-between gap-2 text-xs bg-background/40"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-mono font-bold uppercase px-1.5 py-0.5 border border-ink bg-surface">
-                        {acc.platform}
-                      </span>
-                      <span className="font-mono font-bold text-foreground truncate">
-                        {acc.accountHandle}
-                      </span>
+            {snapshot.connectedAccounts.length === 0 ? (
+              <div className="border border-dashed border-border-strong bg-background p-4 text-xs text-muted-foreground">
+                Belum ada kanal terhubung di workspace ini. Klik Tambah Kanal untuk menghubungkan Instagram, Threads, TikTok, atau WhatsApp.
+              </div>
+            ) : (
+              <div className="divide-y divide-border border border-border max-h-72 overflow-y-auto">
+                {snapshot.connectedAccounts.map((acc) => (
+                  <div
+                    key={acc.id}
+                    className="p-3 flex flex-wrap items-center justify-between gap-2 text-xs bg-background/40"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono font-bold uppercase px-1.5 py-0.5 border border-ink bg-surface">
+                          {acc.platform}
+                        </span>
+                        <span className="font-mono font-bold text-foreground truncate">
+                          {acc.accountHandle}
+                        </span>
+                        <span
+                          className={`font-mono px-1.5 py-0.5 border text-xs ${
+                            acc.mode === "LIVE"
+                              ? "border-success text-success bg-success/10"
+                              : acc.mode === "TESTER"
+                                ? "border-warning text-warning bg-warning/10"
+                                : "border-border-strong text-muted-foreground bg-surface"
+                          }`}
+                        >
+                          {acc.mode}
+                        </span>
+                      </div>
+                      <p className="text-muted-foreground truncate">
+                        Scope: {acc.accessScope || "Standar"}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
                       <span
-                        className={`font-mono px-1.5 py-0.5 border text-xs ${
-                          acc.mode === "LIVE"
-                            ? "border-success text-success bg-success/10"
-                            : acc.mode === "TESTER"
-                              ? "border-warning text-warning bg-warning/10"
-                              : "border-border-strong text-muted-foreground bg-surface"
+                        className={`font-mono text-xs font-bold ${
+                          acc.isConnected ? "text-success" : "text-muted-foreground"
                         }`}
                       >
-                        {acc.mode}
+                        {acc.isConnected ? "AKTIF" : "NONAKTIF"}
                       </span>
+                      <button
+                        type="button"
+                        disabled={!canToggleChannel || togglingId === acc.id}
+                        title={
+                          canToggleChannel
+                            ? "Ubah status koneksi kanal"
+                            : "Khusus Owner/Admin untuk memutus atau menghubungkan kanal"
+                        }
+                        onClick={() => void handleToggleAccount(acc.id, !acc.isConnected)}
+                        className="border border-border-strong bg-surface px-2.5 py-1 text-xs font-medium hover:border-ink disabled:opacity-45 disabled:cursor-not-allowed"
+                      >
+                        {togglingId === acc.id
+                          ? "..."
+                          : acc.isConnected
+                            ? "Putuskan"
+                            : "Hubungkan"}
+                      </button>
                     </div>
-                    <p className="text-muted-foreground truncate">
-                      Scope: {acc.accessScope || "Standar"}
-                    </p>
                   </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span
-                      className={`font-mono text-xs font-bold ${
-                        acc.isConnected ? "text-success" : "text-muted-foreground"
-                      }`}
-                    >
-                      {acc.isConnected ? "AKTIF" : "NONAKTIF"}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={!canToggleChannel || togglingId === acc.id}
-                      title={
-                        canToggleChannel
-                          ? "Ubah status koneksi kanal"
-                          : "Khusus Owner/Admin untuk memutus atau menghubungkan kanal"
-                      }
-                      onClick={() => void handleToggleAccount(acc.id, !acc.isConnected)}
-                      className="border border-border-strong bg-surface px-2.5 py-1 text-xs font-medium hover:border-ink disabled:opacity-45 disabled:cursor-not-allowed"
-                    >
-                      {togglingId === acc.id
-                        ? "..."
-                        : acc.isConnected
-                          ? "Putuskan"
-                          : "Hubungkan"}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </section>
-      </div>
 
-      {/* Row 2: 6 Cols Reminder & Antrean Prioritas + 6 Cols Log Approval & Aktivitas */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left 6 cols: Reminder */}
-        <section className="lg:col-span-6 border-2 border-ink bg-surface">
+        {/* BENTO CELL 5 (5 Cols - Asymmetric flip vs 7/5 above): Reminder & Antrean Prioritas */}
+        <section className="lg:col-span-5 border-2 border-ink bg-surface">
           <div className="border-b border-ink px-4 py-3 flex items-center justify-between gap-2 bg-background/60">
             <div className="flex items-center gap-2">
               <Clock className="h-4 w-4 text-primary" />
@@ -978,7 +1015,9 @@ export default function WorkspaceDashboardPage() {
                       <div className="flex items-start justify-between gap-2">
                         <div className="space-y-1 min-w-0">
                           <div className="flex items-center gap-2">
-                            <span className={`font-mono text-xs font-bold px-1.5 py-0.5 border ${badgeTone}`}>
+                            <span
+                              className={`font-mono text-xs font-bold px-1.5 py-0.5 border ${badgeTone}`}
+                            >
                               {item.tag}
                             </span>
                             <span className="text-xs font-semibold text-foreground truncate">
@@ -997,8 +1036,8 @@ export default function WorkspaceDashboardPage() {
           </div>
         </section>
 
-        {/* Right 6 cols: Log Approval & Aktivitas */}
-        <section className="lg:col-span-6 border-2 border-ink bg-surface">
+        {/* BENTO CELL 6 (7 Cols): Log Approval & Aktivitas */}
+        <section className="lg:col-span-7 border-2 border-ink bg-surface">
           <div className="border-b border-ink px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-background/60">
             <div className="flex items-center gap-2">
               <Activity className="h-4 w-4 text-primary" />
@@ -1013,7 +1052,7 @@ export default function WorkspaceDashboardPage() {
                 onClick={() => setLogTab("approvals")}
                 className={`px-2.5 py-1 font-bold ${
                   logTab === "approvals"
-                    ? "bg-ink text-surface"
+                    ? "bg-ink text-accent-foreground"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -1024,7 +1063,7 @@ export default function WorkspaceDashboardPage() {
                 onClick={() => setLogTab("audit")}
                 className={`px-2.5 py-1 font-bold border-l border-ink ${
                   logTab === "audit"
-                    ? "bg-ink text-surface"
+                    ? "bg-ink text-accent-foreground"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -1101,11 +1140,17 @@ export default function WorkspaceDashboardPage() {
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs font-mono">
-              <Link href="/workspace/approval" className="inline-flex items-center gap-1 underline hover:text-primary">
+              <Link
+                href={`${basePath}/approval`}
+                className="inline-flex items-center gap-1 underline hover:text-primary"
+              >
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>Buka Antrean Approval</span>
               </Link>
-              <Link href="/workspace/logs" className="inline-flex items-center gap-1 underline hover:text-primary">
+              <Link
+                href={`${basePath}/logs`}
+                className="inline-flex items-center gap-1 underline hover:text-primary"
+              >
                 <span>Semua Audit Log</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>

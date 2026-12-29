@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { DEMO_IDS } from "@/lib/demo-seed";
 import { personaDisplayName, personaToRoles } from "@/lib/security/rbac";
 import type { DemoPersonaKey, MemberRole } from "@/lib/types";
@@ -74,22 +74,36 @@ export interface ActiveActor {
   persona: DemoPersonaKey;
 }
 
-export async function resolveActiveActor(fallbackRole?: string | null): Promise<ActiveActor> {
-  const session = await getSessionFromCookies();
-  if (session && !fallbackRole) {
-    return {
-      isAuthenticated: true,
-      userId: session.userId,
-      actorName: session.fullName,
-      actorRoles: session.roles,
-      workspaceId: session.workspaceId,
-      brandId: session.brandId,
-      persona: session.roles.includes("APPROVER")
-        ? "OWNER"
-        : session.roles.includes("DESIGNER")
-          ? "DESIGNER"
-          : "MARKETER",
-    };
+export async function resolveActiveActor(
+  fallbackRole?: string | null,
+  options?: { forceDemo?: boolean }
+): Promise<ActiveActor> {
+  let isDemoHeader = false;
+  try {
+    const hdrs = await headers();
+    isDemoHeader = hdrs.get("x-showcaller-mode") === "demo";
+  } catch {
+    isDemoHeader = false;
+  }
+
+  const forceDemo = Boolean(options?.forceDemo) || isDemoHeader;
+  if (!forceDemo) {
+    const session = await getSessionFromCookies();
+    if (session) {
+      return {
+        isAuthenticated: true,
+        userId: session.userId,
+        actorName: session.fullName,
+        actorRoles: session.roles,
+        workspaceId: session.workspaceId,
+        brandId: session.brandId,
+        persona: session.roles.includes("APPROVER")
+          ? "OWNER"
+          : session.roles.includes("DESIGNER")
+            ? "DESIGNER"
+            : "MARKETER",
+      };
+    }
   }
 
   const persona = parseDemoPersona(fallbackRole);
