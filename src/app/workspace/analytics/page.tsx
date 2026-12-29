@@ -1,0 +1,143 @@
+"use client";
+
+import React, { useState } from "react";
+import { useDemo } from "@/components/DemoProvider";
+import { fmtIdr, fmtNum } from "@/lib/format";
+
+export default function AnalyticsPage() {
+  const { persona, snapshot, setSnapshot } = useDemo();
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  if (!snapshot) {
+    return <div className="p-6 text-sm text-muted-foreground">Memuat analytics...</div>;
+  }
+
+  const runAction = async (action: "simulate_7d" | "propose_replan") => {
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/analytics/simulate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: persona, action }),
+      });
+      const json = await res.json();
+      if (res.ok && json.snapshot) {
+        setSnapshot(json.snapshot);
+        setFeedback(
+          action === "simulate_7d"
+            ? "Simulasi 7 hari selesai dibuat dan diberi label SIMULASI."
+            : "Usulan iterasi (propose_replan) dikirim ke Thread Chat dan menunggu Approval Owner."
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const hasSnapshots = snapshot.metricSnapshots.length > 0;
+  const igSnaps = snapshot.metricSnapshots.filter((m) => m.platform === "instagram");
+  const ttSnaps = snapshot.metricSnapshots.filter((m) => m.platform === "tiktok");
+
+  const sumField = (rows: typeof igSnaps, key: "impressions" | "clicks" | "leadsCount" | "spendIdr") => {
+    if (rows.length === 0) return null;
+    return rows.reduce((acc, r) => acc + (r[key] ?? 0), 0);
+  };
+
+  return (
+    <div className="p-6 max-w-5xl space-y-6">
+      <div className="border-b border-border pb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-bold">Analytics, Simulasi 7 Hari & Iterasi</h1>
+          <p className="text-xs text-muted-foreground">
+            Metrik yang belum tersedia dari API platform ditulis &quot;Tidak tersedia&quot;, bukan 0. Data simulasi selalu berlabel eksplisit.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void runAction("simulate_7d")}
+            className="rounded bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+          >
+            Jalankan Simulasi 7 Hari
+          </button>
+          <button
+            type="button"
+            disabled={busy || !hasSnapshots}
+            onClick={() => void runAction("propose_replan")}
+            className="rounded border border-border-strong bg-surface px-3.5 py-2 text-xs font-semibold disabled:opacity-50"
+          >
+            Ajukan Iterasi (propose_replan)
+          </button>
+        </div>
+      </div>
+
+      {feedback && (
+        <div className="rounded border border-primary/40 bg-primary/10 px-3 py-2 text-xs">
+          {feedback}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="rounded border border-border bg-surface p-4 space-y-2 text-xs tabular-nums">
+          <div className="flex justify-between">
+            <span className="font-semibold text-sm">Instagram</span>
+            <span className="font-mono px-2 py-0.5 rounded border border-border bg-background">
+              {hasSnapshots ? "SIMULASI" : "BELUM TERSEDIA"}
+            </span>
+          </div>
+          <p>Impresi: <span className="font-mono font-semibold">{fmtNum(sumField(igSnaps, "impressions"))}</span></p>
+          <p>Klik: <span className="font-mono font-semibold">{fmtNum(sumField(igSnaps, "clicks"))}</span></p>
+          <p>Leads Simulasi: <span className="font-mono font-semibold">{fmtNum(sumField(igSnaps, "leadsCount"))}</span></p>
+          <p>Estimasi Spend: <span className="font-mono font-semibold">{fmtIdr(sumField(igSnaps, "spendIdr"))}</span></p>
+        </div>
+
+        <div className="rounded border border-border bg-surface p-4 space-y-2 text-xs tabular-nums">
+          <div className="flex justify-between">
+            <span className="font-semibold text-sm">TikTok</span>
+            <span className="font-mono px-2 py-0.5 rounded border border-border bg-background">
+              {hasSnapshots ? "SANDBOX (SIMULASI)" : "BELUM TERSEDIA"}
+            </span>
+          </div>
+          <p>Impresi: <span className="font-mono font-semibold">{fmtNum(sumField(ttSnaps, "impressions"))}</span></p>
+          <p>Klik: <span className="font-mono font-semibold">{fmtNum(sumField(ttSnaps, "clicks"))}</span></p>
+          <p>Leads Simulasi: <span className="font-mono font-semibold">{fmtNum(sumField(ttSnaps, "leadsCount"))}</span></p>
+          <p>Estimasi Spend: <span className="font-mono font-semibold">{fmtIdr(sumField(ttSnaps, "spendIdr"))}</span></p>
+        </div>
+      </div>
+
+      {snapshot.insights.length > 0 && (
+        <section className="rounded border border-border bg-surface p-4 space-y-3 text-xs">
+          <div className="flex items-center justify-between border-b border-border pb-2">
+            <h2 className="text-sm font-semibold">Insight & Rekomendasi Showcaller</h2>
+            <span className="font-mono px-2 py-0.5 rounded bg-warning/15 text-warning">
+              SIMULASI 7 HARI
+            </span>
+          </div>
+          {snapshot.insights.map((ins) => (
+            <div key={ins.id} className="space-y-2">
+              <div>
+                <p className="font-mono uppercase text-muted-foreground">Fakta Terukur</p>
+                {ins.facts.map((f, i) => (
+                  <p key={i}>• {f}</p>
+                ))}
+              </div>
+              <div>
+                <p className="font-mono uppercase text-muted-foreground">Dugaan / Hipotesis</p>
+                {ins.hypotheses.map((h, i) => (
+                  <p key={i}>• {h}</p>
+                ))}
+              </div>
+              <div className="rounded border border-primary/30 bg-primary/10 p-2.5">
+                <p className="font-semibold">Usulan Aksi (Berhenti di Approval):</p>
+                <p>{ins.recommendedAction}</p>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+    </div>
+  );
+}

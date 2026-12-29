@@ -1,0 +1,336 @@
+"use client";
+
+import React, { useState } from "react";
+import { useDemo } from "@/components/DemoProvider";
+import { fmtIdr, fmtPercent } from "@/lib/format";
+import type { MemberRole } from "@/lib/types";
+
+export default function BrandCatalogPage() {
+  const { persona, snapshot, setSnapshot } = useDemo();
+  const [prodName, setProdName] = useState("");
+  const [prodPrice, setProdPrice] = useState("22000");
+  const [prodHpp, setProdHpp] = useState("10000");
+  const [prodStock, setProdStock] = useState("50");
+  const [prodCap, setProdCap] = useState("25");
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteName, setInviteName] = useState("");
+  const [inviteRole, setInviteRole] = useState<MemberRole>("MARKETER");
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  if (!snapshot) {
+    return <div className="p-6 text-sm text-muted-foreground">Memuat profil brand...</div>;
+  }
+
+  const handleAddProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    const res = await fetch("/api/brand", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "upsertProduct",
+        role: persona,
+        name: prodName,
+        priceIdr: Number(prodPrice),
+        hppIdr: prodHpp.trim() === "" ? null : Number(prodHpp),
+        stock: prodStock.trim() === "" ? null : Number(prodStock),
+        dailyCapacity: prodCap.trim() === "" ? null : Number(prodCap),
+        promoTerms: "Berlaku selama persediaan ada.",
+      }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      setFeedback(json.error ?? "Gagal menambah produk.");
+      return;
+    }
+    setProdName("");
+    setSnapshot(json.snapshot);
+    setFeedback("Produk ditambahkan ke katalog.");
+  };
+
+  const handleToggleAccount = async (accountId: string, connect: boolean) => {
+    setFeedback(null);
+    const res = await fetch("/api/brand", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "toggleAccount", role: persona, accountId, connect }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      setFeedback(json.error ?? "Gagal mengubah status koneksi.");
+      return;
+    }
+    setSnapshot(json.snapshot);
+  };
+
+  const handleInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    const res = await fetch("/api/members", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        role: persona,
+        email: inviteEmail,
+        fullName: inviteName,
+        assignedRoles: [inviteRole],
+      }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      setFeedback(json.error ?? "Gagal mengundang anggota.");
+      return;
+    }
+    setInviteEmail("");
+    setInviteName("");
+    setSnapshot(json.snapshot);
+    setFeedback("Anggota berhasil diundang ke workspace.");
+  };
+
+  const handleRevoke = async (membershipId: string) => {
+    setFeedback(null);
+    const res = await fetch("/api/members", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role: persona, membershipId }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      setFeedback(json.error ?? "Gagal mencabut akses.");
+      return;
+    }
+    setSnapshot(json.snapshot);
+    setFeedback("Akses anggota dicabut.");
+  };
+
+  return (
+    <div className="p-6 max-w-5xl space-y-6">
+      <div className="border-b border-border pb-4 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-lg font-bold">Brand, Katalog, Koneksi & Tim</h1>
+          <p className="text-xs text-muted-foreground">
+            Sumber kebenaran harga, HPP, stok, kapasitas harian, akun sosial, dan peran anggota.
+          </p>
+        </div>
+        {persona === "DESIGNER" && (
+          <span className="text-xs font-mono px-2.5 py-1 rounded border border-warning/40 bg-warning/10 text-warning">
+            RBAC Designer Aktif: HPP & Margin Disembunyikan
+          </span>
+        )}
+      </div>
+
+      {feedback && (
+        <div className="rounded border border-primary/40 bg-primary/10 px-3 py-2 text-xs">
+          {feedback}
+        </div>
+      )}
+
+      <section className="rounded border border-border bg-surface p-4 space-y-3">
+        <h2 className="text-sm font-semibold">{snapshot.brand.name}</h2>
+        <p className="text-xs text-muted-foreground">{snapshot.brand.description}</p>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-border text-xs tabular-nums">
+          <div>
+            <p className="text-muted-foreground">Wilayah & Audiens</p>
+            <p className="font-medium mt-0.5">
+              {snapshot.brand.region} | {snapshot.brand.audience}
+            </p>
+          </div>
+          <div>
+            <p className="text-muted-foreground">Batas Margin Minimum</p>
+            <p className="font-mono font-semibold mt-0.5">
+              {fmtPercent(snapshot.brand.minMarginPct)}
+            </p>
+          </div>
+          <div>
+            <p className="text-muted-foreground">Klaim Terlarang</p>
+            <p className="font-medium mt-0.5">{snapshot.brand.forbiddenClaims.join(", ")}</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="rounded border border-border bg-surface overflow-hidden">
+        <div className="px-4 py-3 border-b border-border">
+          <h2 className="text-sm font-semibold">Katalog Produk ({snapshot.products.length})</h2>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-border bg-background text-muted-foreground font-mono uppercase">
+              <tr>
+                <th className="px-4 py-2.5">Produk</th>
+                <th className="px-4 py-2.5">Harga Jual</th>
+                <th className="px-4 py-2.5">HPP</th>
+                <th className="px-4 py-2.5">Stok</th>
+                <th className="px-4 py-2.5">Kapasitas/Hari</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border tabular-nums">
+              {snapshot.products.map((p) => (
+                <tr key={p.id}>
+                  <td className="px-4 py-3">
+                    <p className="font-semibold">{p.name}</p>
+                    <p className="text-muted-foreground">{p.promoTerms}</p>
+                  </td>
+                  <td className="px-4 py-3 font-mono">{fmtIdr(p.priceIdr)}</td>
+                  <td className="px-4 py-3 font-mono">
+                    {persona === "DESIGNER"
+                      ? "Dibatasi Peran"
+                      : p.hppIdr !== null
+                        ? fmtIdr(p.hppIdr)
+                        : "Kosong (Tidak bisa dinilai)"}
+                  </td>
+                  <td className="px-4 py-3 font-mono">{p.stock ?? "Kosong"}</td>
+                  <td className="px-4 py-3 font-mono">{p.dailyCapacity ?? "Kosong"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {persona !== "DESIGNER" && (
+          <form onSubmit={handleAddProduct} className="p-4 border-t border-border bg-background grid grid-cols-1 sm:grid-cols-6 gap-2 text-xs">
+            <input
+              type="text"
+              required
+              value={prodName}
+              onChange={(e) => setProdName(e.target.value)}
+              placeholder="Nama produk baru"
+              className="sm:col-span-2 rounded border border-border-strong bg-input px-2.5 py-1.5"
+            />
+            <input
+              type="number"
+              required
+              value={prodPrice}
+              onChange={(e) => setProdPrice(e.target.value)}
+              placeholder="Harga"
+              className="rounded border border-border-strong bg-input px-2.5 py-1.5"
+            />
+            <input
+              type="number"
+              value={prodHpp}
+              onChange={(e) => setProdHpp(e.target.value)}
+              placeholder="HPP"
+              className="rounded border border-border-strong bg-input px-2.5 py-1.5"
+            />
+            <input
+              type="number"
+              value={prodStock}
+              onChange={(e) => setProdStock(e.target.value)}
+              placeholder="Stok"
+              className="rounded border border-border-strong bg-input px-2.5 py-1.5"
+            />
+            <div className="flex gap-1.5">
+              <input
+                type="number"
+                value={prodCap}
+                onChange={(e) => setProdCap(e.target.value)}
+                placeholder="Kap/hr"
+                className="w-20 rounded border border-border-strong bg-input px-2 py-1.5"
+              />
+              <button
+                type="submit"
+                className="flex-1 rounded bg-primary px-3 py-1.5 font-semibold text-primary-foreground"
+              >
+                Tambah
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
+
+      <section className="rounded border border-border bg-surface p-4 space-y-3">
+        <h2 className="text-sm font-semibold">Akun & Status Integrasi Platform</h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          {snapshot.connectedAccounts.map((acc) => (
+            <div key={acc.id} className="rounded border border-border bg-background p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="font-semibold capitalize">
+                    {acc.platform} ({acc.accountHandle})
+                  </p>
+                  <p className="text-muted-foreground">{acc.accessScope}</p>
+                </div>
+                <span className="font-mono px-2 py-0.5 rounded border border-border bg-surface">
+                  {acc.mode}
+                </span>
+              </div>
+              <div className="flex items-center justify-between pt-1 border-t border-border">
+                <span className="font-mono text-muted-foreground">
+                  {acc.isConnected ? "TERHUBUNG" : "BELUM TERHUBUNG"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleAccount(acc.id, !acc.isConnected)}
+                  className="rounded border border-border-strong bg-surface px-2.5 py-1 font-medium hover:border-primary/60"
+                >
+                  {acc.isConnected ? "Disconnect" : "Hubungkan Demo"}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded border border-border bg-surface p-4 space-y-3">
+        <h2 className="text-sm font-semibold">Anggota Workspace & RBAC</h2>
+        <div className="divide-y divide-border border border-border rounded text-xs">
+          {snapshot.memberships.map((m) => (
+            <div key={m.id} className="p-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="font-semibold">{m.userName}</p>
+                <p className="text-muted-foreground font-mono">
+                  {m.userEmail} | Peran: {m.roles.join(", ")} | Status: {m.status}
+                </p>
+              </div>
+              {m.status === "ACTIVE" && persona === "OWNER" && m.id !== "mem-owner" && (
+                <button
+                  type="button"
+                  onClick={() => void handleRevoke(m.id)}
+                  className="rounded border border-destructive/40 bg-destructive/10 px-2.5 py-1 text-destructive font-medium"
+                >
+                  Cabut Akses
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+
+        {persona === "OWNER" && (
+          <form onSubmit={handleInvite} className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs pt-2">
+            <input
+              type="text"
+              required
+              value={inviteName}
+              onChange={(e) => setInviteName(e.target.value)}
+              placeholder="Nama anggota"
+              className="rounded border border-border-strong bg-input px-2.5 py-1.5"
+            />
+            <input
+              type="email"
+              required
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+              placeholder="Email anggota"
+              className="rounded border border-border-strong bg-input px-2.5 py-1.5"
+            />
+            <select
+              value={inviteRole}
+              onChange={(e) => setInviteRole(e.target.value as MemberRole)}
+              className="rounded border border-border-strong bg-input px-2.5 py-1.5"
+            >
+              <option value="MARKETER">MARKETER</option>
+              <option value="DESIGNER">DESIGNER</option>
+              <option value="APPROVER">APPROVER</option>
+              <option value="ADMIN">ADMIN</option>
+            </select>
+            <button
+              type="submit"
+              className="rounded bg-primary px-3 py-1.5 font-semibold text-primary-foreground"
+            >
+              Undang Anggota
+            </button>
+          </form>
+        )}
+      </section>
+    </div>
+  );
+}
