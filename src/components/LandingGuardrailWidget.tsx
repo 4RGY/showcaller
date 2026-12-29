@@ -37,21 +37,21 @@ export function LandingGuardrailWidget() {
         });
 
   return (
-    <div className="rounded border border-border-strong bg-surface p-5 space-y-4">
-      <div className="flex items-center justify-between border-b border-border pb-3">
+    <div className="neo-card bg-surface overflow-hidden">
+      <div className="bg-ink text-background px-4 py-3 flex items-center justify-between gap-2">
         <div>
-          <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
-            Simulasi Guardrail Deterministik
+          <p className="text-xs font-mono uppercase tracking-widest opacity-80">
+            LIVE GUARDRAIL CHECK
           </p>
-          <p className="text-sm font-semibold mt-0.5">Kopi Susu Gula Aren (HPP Rp9.000)</p>
+          <p className="font-display text-sm font-bold">Kopi Susu Gula Aren (HPP Rp9.000)</p>
         </div>
         <span
-          className={`inline-flex items-center gap-1.5 text-xs font-mono font-semibold px-2.5 py-1 rounded border ${
+          className={`inline-flex items-center gap-1.5 text-xs font-mono font-bold px-2.5 py-1 border-2 border-ink ${
             result.verdict === "DITOLAK"
-              ? "border-destructive/40 bg-destructive/10 text-destructive"
+              ? "bg-primary text-primary-foreground"
               : result.verdict === "PERINGATAN"
-                ? "border-warning/40 bg-warning/10 text-warning"
-                : "border-success/40 bg-success/10 text-success"
+                ? "bg-signal text-signal-foreground"
+                : "bg-success text-white"
           }`}
         >
           {result.verdict === "DITOLAK" ? (
@@ -65,97 +65,99 @@ export function LandingGuardrailWidget() {
         </span>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 text-xs">
-        <button
-          type="button"
-          onClick={() => setMode("discount")}
-          className={`rounded border px-3 py-2 font-medium text-left transition-colors ${
-            mode === "discount"
-              ? "border-primary bg-primary/10 text-foreground"
-              : "border-border bg-background text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          Diskon Persen (%)
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode("bundle")}
-          className={`rounded border px-3 py-2 font-medium text-left transition-colors ${
-            mode === "bundle"
-              ? "border-primary bg-primary/10 text-foreground"
-              : "border-border bg-background text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          Bundle 2 Cup Rp32.000
-        </button>
-      </div>
+      <div className="p-5 space-y-4">
+        <div className="grid grid-cols-2 gap-2.5 text-xs">
+          <button
+            type="button"
+            onClick={() => setMode("discount")}
+            className={`px-3 py-2 font-semibold text-left border-2 transition-colors ${
+              mode === "discount"
+                ? "border-ink bg-signal text-signal-foreground"
+                : "border-border-strong bg-background text-foreground hover:border-ink"
+            }`}
+          >
+            01. Diskon Persen (%)
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("bundle")}
+            className={`px-3 py-2 font-semibold text-left border-2 transition-colors ${
+              mode === "bundle"
+                ? "border-ink bg-signal text-signal-foreground"
+                : "border-border-strong bg-background text-foreground hover:border-ink"
+            }`}
+          >
+            02. Bundle 2 Cup Rp32rb
+          </button>
+        </div>
 
-      {mode === "discount" && (
-        <div className="space-y-1.5 text-xs">
-          <div className="flex justify-between tabular-nums">
-            <span className="text-muted-foreground">Uji Besaran Diskon</span>
-            <span className="font-mono font-semibold">{discountPct}%</span>
+        {mode === "discount" && (
+          <div className="space-y-2 text-xs">
+            <div className="flex justify-between tabular-nums">
+              <span className="font-mono uppercase text-muted-foreground">Uji Besaran Diskon</span>
+              <span className="font-mono font-bold text-sm">{discountPct}%</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={60}
+              step={5}
+              value={discountPct}
+              onChange={(e) => setDiscountPct(Number(e.target.value))}
+              aria-label="Persentase Diskon"
+              className="w-full accent-primary cursor-pointer"
+            />
+            <div className="flex justify-between text-xs text-muted-foreground font-mono">
+              <span>0%</span>
+              <span>Batas aman: ~35,7%</span>
+              <span>60%</span>
+            </div>
           </div>
-          <input
-            type="range"
-            min={0}
-            max={60}
-            step={5}
-            value={discountPct}
-            onChange={(e) => setDiscountPct(Number(e.target.value))}
-            aria-label="Persentase Diskon"
-            className="w-full accent-primary cursor-pointer"
-          />
-          <div className="flex justify-between text-xs text-muted-foreground font-mono">
-            <span>0%</span>
-            <span>Batas aman: ~35,7%</span>
-            <span>60%</span>
+        )}
+
+        <div className="flex items-center justify-between text-xs border-t border-border pt-3">
+          <span className="font-mono uppercase text-muted-foreground">Budget (30 voucher)</span>
+          <div className="flex gap-1.5 font-mono">
+            {[400000, 500000].map((val) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setBudgetIdr(val)}
+                className={`px-2.5 py-1 border ${
+                  budgetIdr === val
+                    ? "border-ink bg-ink text-background font-bold"
+                    : "border-border-strong bg-background text-foreground"
+                }`}
+              >
+                {fmtIdr(val)}
+              </button>
+            ))}
           </div>
         </div>
-      )}
 
-      <div className="flex items-center justify-between text-xs border-t border-border pt-3">
-        <span className="text-muted-foreground">Budget Campaign (30 voucher):</span>
-        <div className="flex gap-1.5 font-mono">
-          {[400000, 500000].map((val) => (
-            <button
-              key={val}
-              type="button"
-              onClick={() => setBudgetIdr(val)}
-              className={`px-2 py-1 rounded border ${
-                budgetIdr === val
-                  ? "border-primary bg-primary/10 text-primary font-semibold"
-                  : "border-border bg-background text-muted-foreground"
-              }`}
-            >
-              {fmtIdr(val)}
-            </button>
-          ))}
+        <div className="grid grid-cols-3 gap-3 border-t border-border pt-3 text-xs tabular-nums">
+          <div>
+            <p className="font-mono uppercase text-muted-foreground">Harga Promo</p>
+            <p className="font-mono font-bold text-sm mt-0.5">{fmtIdr(result.hargaPromoIdr)}</p>
+          </div>
+          <div>
+            <p className="font-mono uppercase text-muted-foreground">Margin Unit</p>
+            <p className="font-mono font-bold text-sm mt-0.5">
+              {fmtIdr(result.marginUnitIdr)} ({fmtPercent(result.marginPersen)})
+            </p>
+          </div>
+          <div>
+            <p className="font-mono uppercase text-muted-foreground">Total Margin</p>
+            <p className="font-mono font-bold text-sm mt-0.5">
+              {fmtIdr(result.totalMarginProyeksiIdr)}
+            </p>
+          </div>
         </div>
+
+        <p className="text-xs leading-relaxed border-l-4 border-primary bg-background px-3 py-2 text-foreground">
+          {result.reasons[0]}
+        </p>
       </div>
-
-      <div className="grid grid-cols-3 gap-3 border-t border-border pt-3 text-xs tabular-nums">
-        <div>
-          <p className="text-muted-foreground">Harga Promo</p>
-          <p className="font-mono font-semibold text-sm mt-0.5">{fmtIdr(result.hargaPromoIdr)}</p>
-        </div>
-        <div>
-          <p className="text-muted-foreground">Margin Unit</p>
-          <p className="font-mono font-semibold text-sm mt-0.5">
-            {fmtIdr(result.marginUnitIdr)} ({fmtPercent(result.marginPersen)})
-          </p>
-        </div>
-        <div>
-          <p className="text-muted-foreground">Total Margin</p>
-          <p className="font-mono font-semibold text-sm mt-0.5">
-            {fmtIdr(result.totalMarginProyeksiIdr)}
-          </p>
-        </div>
-      </div>
-
-      <p className="text-xs leading-relaxed rounded border border-border bg-background p-2.5 text-foreground">
-        {result.reasons[0]}
-      </p>
     </div>
   );
 }

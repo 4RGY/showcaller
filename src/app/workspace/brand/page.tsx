@@ -152,34 +152,39 @@ export default function BrandCatalogPage() {
 
   return (
     <div className="p-6 max-w-5xl space-y-6">
-      <div className="border-b border-border pb-4 flex flex-wrap items-center justify-between gap-2">
+      <div className="border-b border-border pb-4 flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-lg font-bold">Brand, Katalog, Koneksi &amp; Tim</h1>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs font-mono uppercase tracking-widest text-muted-foreground">
+            02 / BRAND &amp; KATALOG
+          </p>
+          <h1 className="font-display text-2xl font-bold tracking-tight mt-0.5">
+            Brand, Katalog, Koneksi &amp; Tim
+          </h1>
+          <p className="text-xs text-muted-foreground mt-1">
             Sumber kebenaran harga, HPP, stok, kapasitas harian, akun sosial, dan peran anggota.
           </p>
         </div>
         {persona === "DESIGNER" && (
-          <span className="text-xs font-mono px-2.5 py-1 rounded border border-warning/40 bg-warning/10 text-warning">
-            RBAC Designer Aktif: HPP &amp; Margin Disembunyikan
+          <span className="text-xs font-mono px-2.5 py-1 border border-warning bg-warning/10 text-warning font-semibold">
+            RBAC DESIGNER: HPP &amp; MARGIN DISEMBUNYIKAN
           </span>
         )}
       </div>
 
       {feedback && (
-        <div className="rounded border border-primary/40 bg-primary/10 px-3 py-2 text-xs">
+        <div className="border border-border-strong bg-surface px-3.5 py-2.5 text-xs border-l-4 border-l-primary">
           {feedback}
         </div>
       )}
 
-      <section className="rounded border border-border bg-surface p-4 space-y-3">
+      <section className="border border-border bg-surface p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">{snapshot.brand.name}</h2>
+          <h2 className="font-display text-base font-bold uppercase">{snapshot.brand.name}</h2>
           {persona !== "DESIGNER" && (
             <button
               type="button"
               onClick={() => setEditingBrand((v) => !v)}
-              className="rounded border border-border-strong bg-background px-2.5 py-1 text-xs font-medium hover:border-primary/60"
+              className="border border-border-strong bg-background px-3 py-1 text-xs font-medium hover:border-ink"
             >
               {editingBrand ? "Tutup Editor" : "Edit Profil Brand"}
             </button>
@@ -187,7 +192,7 @@ export default function BrandCatalogPage() {
         </div>
 
         {editingBrand ? (
-          <form onSubmit={handleSaveBrand} className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-2 border-t border-border">
+          <form onSubmit={handleSaveBrand} className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-3 border-t border-border">
             <div>
               <label className="block font-medium mb-1">Nama Brand</label>
               <input
@@ -195,7 +200,7 @@ export default function BrandCatalogPage() {
                 required
                 value={brandName}
                 onChange={(e) => setBrandName(e.target.value)}
-                className="w-full rounded border border-border-strong bg-input px-2.5 py-1.5"
+                className="w-full border border-border-strong bg-input px-2.5 py-1.5"
               />
             </div>
             <div>
@@ -205,7 +210,7 @@ export default function BrandCatalogPage() {
                 required
                 value={brandRegion}
                 onChange={(e) => setBrandRegion(e.target.value)}
-                className="w-full rounded border border-border-strong bg-input px-2.5 py-1.5"
+                className="w-full border border-border-strong bg-input px-2.5 py-1.5"
               />
             </div>
             <div className="sm:col-span-2">
@@ -215,7 +220,7 @@ export default function BrandCatalogPage() {
                 required
                 value={brandAudience}
                 onChange={(e) => setBrandAudience(e.target.value)}
-                className="w-full rounded border border-border-strong bg-input px-2.5 py-1.5"
+                className="w-full border border-border-strong bg-input px-2.5 py-1.5"
               />
             </div>
             <div>
@@ -227,7 +232,7 @@ export default function BrandCatalogPage() {
                 max={95}
                 value={minMarginPct}
                 onChange={(e) => setMinMarginPct(e.target.value)}
-                className="w-full rounded border border-border-strong bg-input px-2.5 py-1.5"
+                className="w-full border border-border-strong bg-input px-2.5 py-1.5"
               />
             </div>
             <div>
@@ -236,13 +241,13 @@ export default function BrandCatalogPage() {
                 type="text"
                 value={forbiddenInput}
                 onChange={(e) => setForbiddenInput(e.target.value)}
-                className="w-full rounded border border-border-strong bg-input px-2.5 py-1.5"
+                className="w-full border border-border-strong bg-input px-2.5 py-1.5"
               />
             </div>
             <div className="sm:col-span-2">
               <button
                 type="submit"
-                className="rounded bg-primary px-4 py-2 font-semibold text-primary-foreground"
+                className="bg-primary px-4 py-2 font-semibold text-primary-foreground"
               >
                 Simpan Profil Brand
               </button>
@@ -251,21 +256,21 @@ export default function BrandCatalogPage() {
         ) : (
           <>
             <p className="text-xs text-muted-foreground">{snapshot.brand.description}</p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-border text-xs tabular-nums">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-border text-xs tabular-nums">
               <div>
-                <p className="text-muted-foreground">Wilayah &amp; Audiens</p>
+                <p className="font-mono uppercase text-muted-foreground">Wilayah &amp; Audiens</p>
                 <p className="font-medium mt-0.5">
                   {snapshot.brand.region} | {snapshot.brand.audience}
                 </p>
               </div>
               <div>
-                <p className="text-muted-foreground">Batas Margin Minimum</p>
-                <p className="font-mono font-semibold mt-0.5">
+                <p className="font-mono uppercase text-muted-foreground">Batas Margin Minimum</p>
+                <p className="font-mono font-bold mt-0.5">
                   {fmtPercent(snapshot.brand.minMarginPct)}
                 </p>
               </div>
               <div>
-                <p className="text-muted-foreground">Klaim Terlarang</p>
+                <p className="font-mono uppercase text-muted-foreground">Klaim Terlarang</p>
                 <p className="font-medium mt-0.5">
                   {snapshot.brand.forbiddenClaims.length > 0
                     ? snapshot.brand.forbiddenClaims.join(", ")
@@ -277,9 +282,11 @@ export default function BrandCatalogPage() {
         )}
       </section>
 
-      <section className="rounded border border-border bg-surface overflow-hidden">
+      <section className="border border-border bg-surface overflow-hidden">
         <div className="px-4 py-3 border-b border-border">
-          <h2 className="text-sm font-semibold">Katalog Produk ({snapshot.products.length})</h2>
+          <h2 className="font-display text-sm font-bold uppercase">
+            Katalog Produk ({snapshot.products.length})
+          </h2>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -331,7 +338,7 @@ export default function BrandCatalogPage() {
               value={prodName}
               onChange={(e) => setProdName(e.target.value)}
               placeholder="Nama produk baru"
-              className="sm:col-span-2 rounded border border-border-strong bg-input px-2.5 py-1.5"
+              className="sm:col-span-2 border border-border-strong bg-input px-2.5 py-1.5"
             />
             <input
               type="number"
@@ -339,21 +346,21 @@ export default function BrandCatalogPage() {
               value={prodPrice}
               onChange={(e) => setProdPrice(e.target.value)}
               placeholder="Harga"
-              className="rounded border border-border-strong bg-input px-2.5 py-1.5"
+              className="border border-border-strong bg-input px-2.5 py-1.5"
             />
             <input
               type="number"
               value={prodHpp}
               onChange={(e) => setProdHpp(e.target.value)}
               placeholder="HPP"
-              className="rounded border border-border-strong bg-input px-2.5 py-1.5"
+              className="border border-border-strong bg-input px-2.5 py-1.5"
             />
             <input
               type="number"
               value={prodStock}
               onChange={(e) => setProdStock(e.target.value)}
               placeholder="Stok"
-              className="rounded border border-border-strong bg-input px-2.5 py-1.5"
+              className="border border-border-strong bg-input px-2.5 py-1.5"
             />
             <div className="flex gap-1.5">
               <input
@@ -361,11 +368,11 @@ export default function BrandCatalogPage() {
                 value={prodCap}
                 onChange={(e) => setProdCap(e.target.value)}
                 placeholder="Kap/hr"
-                className="w-20 rounded border border-border-strong bg-input px-2 py-1.5"
+                className="w-20 border border-border-strong bg-input px-2 py-1.5"
               />
               <button
                 type="submit"
-                className="flex-1 rounded bg-primary px-3 py-1.5 font-semibold text-primary-foreground"
+                className="flex-1 bg-primary px-3 py-1.5 font-semibold text-primary-foreground"
               >
                 Tambah
               </button>
@@ -374,11 +381,13 @@ export default function BrandCatalogPage() {
         )}
       </section>
 
-      <section className="rounded border border-border bg-surface p-4 space-y-3">
-        <h2 className="text-sm font-semibold">Akun &amp; Status Integrasi Platform</h2>
+      <section className="border border-border bg-surface p-5 space-y-3">
+        <h2 className="font-display text-sm font-bold uppercase">
+          Akun &amp; Status Integrasi Platform
+        </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
           {snapshot.connectedAccounts.map((acc) => (
-            <div key={acc.id} className="rounded border border-border bg-background p-3 space-y-2">
+            <div key={acc.id} className="border border-border bg-background p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <p className="font-semibold capitalize">
@@ -386,18 +395,18 @@ export default function BrandCatalogPage() {
                   </p>
                   <p className="text-muted-foreground">{acc.accessScope}</p>
                 </div>
-                <span className="font-mono px-2 py-0.5 rounded border border-border bg-surface">
+                <span className="font-mono px-2 py-0.5 border border-border bg-surface">
                   {acc.mode}
                 </span>
               </div>
-              <div className="flex items-center justify-between pt-1 border-t border-border">
+              <div className="flex items-center justify-between pt-2 border-t border-border">
                 <span className="font-mono text-muted-foreground">
                   {acc.isConnected ? "TERHUBUNG" : "BELUM TERHUBUNG"}
                 </span>
                 <button
                   type="button"
                   onClick={() => void handleToggleAccount(acc.id, !acc.isConnected)}
-                  className="rounded border border-border-strong bg-surface px-2.5 py-1 font-medium hover:border-primary/60"
+                  className="border border-border-strong bg-surface px-2.5 py-1 font-medium hover:border-ink"
                 >
                   {acc.isConnected ? "Disconnect" : "Hubungkan Demo"}
                 </button>
@@ -407,22 +416,22 @@ export default function BrandCatalogPage() {
         </div>
       </section>
 
-      <section className="rounded border border-border bg-surface p-4 space-y-3">
-        <h2 className="text-sm font-semibold">Anggota Workspace &amp; RBAC</h2>
-        <div className="divide-y divide-border border border-border rounded text-xs">
+      <section className="border border-border bg-surface p-5 space-y-3">
+        <h2 className="font-display text-sm font-bold uppercase">Anggota Workspace &amp; RBAC</h2>
+        <div className="divide-y divide-border border border-border text-xs">
           {snapshot.memberships.map((m) => (
             <div key={m.id} className="p-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="font-semibold">{m.userName}</p>
                 <p className="text-muted-foreground font-mono">
-                  {m.userEmail} | Peran: {m.roles.join(", ")} | Status: {m.status}
+                  {m.userEmail} | PERAN {m.roles.join(", ")} | STATUS {m.status}
                 </p>
               </div>
               {m.status === "ACTIVE" && persona === "OWNER" && m.id !== "mem-owner" && (
                 <button
                   type="button"
                   onClick={() => void handleRevoke(m.id)}
-                  className="rounded border border-destructive/40 bg-destructive/10 px-2.5 py-1 text-destructive font-medium"
+                  className="border border-destructive/40 bg-destructive/10 px-2.5 py-1 text-destructive font-medium"
                 >
                   Cabut Akses
                 </button>
@@ -439,7 +448,7 @@ export default function BrandCatalogPage() {
               value={inviteName}
               onChange={(e) => setInviteName(e.target.value)}
               placeholder="Nama anggota"
-              className="rounded border border-border-strong bg-input px-2.5 py-1.5"
+              className="border border-border-strong bg-input px-2.5 py-1.5"
             />
             <input
               type="email"
@@ -447,12 +456,12 @@ export default function BrandCatalogPage() {
               value={inviteEmail}
               onChange={(e) => setInviteEmail(e.target.value)}
               placeholder="Email anggota"
-              className="rounded border border-border-strong bg-input px-2.5 py-1.5"
+              className="border border-border-strong bg-input px-2.5 py-1.5"
             />
             <select
               value={inviteRole}
               onChange={(e) => setInviteRole(e.target.value as MemberRole)}
-              className="rounded border border-border-strong bg-input px-2.5 py-1.5"
+              className="border border-border-strong bg-input px-2.5 py-1.5"
             >
               <option value="MARKETER">MARKETER</option>
               <option value="DESIGNER">DESIGNER</option>
@@ -461,7 +470,7 @@ export default function BrandCatalogPage() {
             </select>
             <button
               type="submit"
-              className="rounded bg-primary px-3 py-1.5 font-semibold text-primary-foreground"
+              className="bg-primary px-3 py-1.5 font-semibold text-primary-foreground"
             >
               Undang Anggota
             </button>

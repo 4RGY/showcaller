@@ -94,22 +94,28 @@ export default function ApprovalInboxPage() {
 
   return (
     <div className="p-6 max-w-5xl space-y-6">
-      <div className="border-b border-border pb-4 flex flex-wrap items-center justify-between gap-2">
+      {/* Swiss-Minimal Header */}
+      <div className="border-b border-border pb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-lg font-bold">Approval Inbox &amp; Publish Gate (Terikat Versi)</h1>
-          <p className="text-xs text-muted-foreground">
-            Setiap keputusan terikat ke version hash konten. Perubahan materi otomatis membatalkan approval lama.
+          <p className="text-xs font-mono uppercase tracking-widest text-muted-foreground">
+            04 / APPROVAL &amp; PUBLISH
+          </p>
+          <h1 className="font-display text-2xl font-bold tracking-tight mt-0.5">
+            Approval Inbox &amp; Publish Gate
+          </h1>
+          <p className="text-xs text-muted-foreground mt-1">
+            Setiap keputusan terikat ke version hash SHA-256 konten. Perubahan copy atau jadwal otomatis membatalkan approval lama.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-xs font-mono px-2.5 py-1 rounded border border-border bg-surface">
-            Peran Aktif: {persona}
+          <span className="text-xs font-mono px-2.5 py-1 border border-border bg-surface">
+            PERAN: {persona}
           </span>
           {persona !== "OWNER" && (
             <button
               type="button"
               onClick={() => setPersona("OWNER")}
-              className="rounded bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground"
+              className="border border-ink bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground"
             >
               Switch ke Owner
             </button>
@@ -118,7 +124,7 @@ export default function ApprovalInboxPage() {
       </div>
 
       {feedback && (
-        <div className="rounded border border-primary/40 bg-primary/10 px-3 py-2 text-xs">
+        <div className="border border-border-strong bg-surface px-3.5 py-2.5 text-xs font-medium border-l-4 border-l-primary">
           {feedback}
         </div>
       )}
@@ -132,47 +138,47 @@ export default function ApprovalInboxPage() {
             : null;
 
           return (
-            <div key={item.id} className="rounded border border-border bg-surface p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+            <div key={item.id} className="border border-border bg-surface">
+              <div className="px-4 py-3 border-b border-border flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-semibold">{item.title}</p>
-                  <p className="text-xs text-muted-foreground font-mono">
-                    v{item.version} | Hash: {item.versionHash} | Jadwal: {fmtWib(item.scheduledAt)}
+                  <p className="text-xs text-muted-foreground font-mono mt-0.5">
+                    VERSI v{item.version} | HASH {item.versionHash} | {fmtWib(item.scheduledAt)}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-mono px-2 py-0.5 rounded border border-border bg-background">
+                  <span className="text-xs font-mono px-2 py-0.5 border border-border bg-background">
                     {account?.mode ?? "SANDBOX"}
                   </span>
-                  <span className="text-xs font-mono px-2 py-0.5 rounded border border-primary/40 bg-primary/10 text-primary">
+                  <span className="text-xs font-mono font-semibold px-2 py-0.5 border border-ink bg-background">
                     {item.status}
                   </span>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
-                <div className={asset ? "md:col-span-9 space-y-2" : "md:col-span-12 space-y-2"}>
+              <div className="p-4 grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+                <div className={asset ? "md:col-span-9 space-y-3" : "md:col-span-12 space-y-3"}>
                   {editingId === item.id ? (
                     <div className="space-y-2">
                       <textarea
                         rows={3}
                         value={draftCopy}
                         onChange={(e) => setDraftCopy(e.target.value)}
-                        className="w-full rounded border border-border-strong bg-input p-2.5 text-xs"
+                        className="w-full border border-border-strong bg-input p-2.5 text-xs focus:outline-none focus:border-ink"
                       />
                       <div className="flex gap-2 text-xs">
                         <button
                           type="button"
                           disabled={busyId === item.id}
                           onClick={() => void handleSaveCopy(item)}
-                          className="rounded bg-primary px-3 py-1.5 font-semibold text-primary-foreground"
+                          className="bg-primary px-3 py-1.5 font-semibold text-primary-foreground"
                         >
                           Simpan Copy Baru (Reset Approval)
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingId(null)}
-                          className="rounded border border-border-strong px-3 py-1.5"
+                          className="border border-border-strong px-3 py-1.5"
                         >
                           Batal
                         </button>
@@ -180,7 +186,7 @@ export default function ApprovalInboxPage() {
                     </div>
                   ) : (
                     <div className="space-y-1.5">
-                      <p className="text-xs leading-relaxed bg-background border border-border rounded p-3">
+                      <p className="text-xs leading-relaxed bg-background border border-border p-3">
                         {item.copyText}
                       </p>
                       <button
@@ -196,21 +202,21 @@ export default function ApprovalInboxPage() {
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs tabular-nums pt-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-border pt-3 text-xs tabular-nums">
                     <div>
-                      <span className="text-muted-foreground">Akun &amp; Format:</span>
-                      <p className="font-medium capitalize">
+                      <p className="font-mono uppercase text-muted-foreground">Akun &amp; Format</p>
+                      <p className="font-medium capitalize mt-0.5">
                         {account?.accountHandle ?? item.platform} ({item.format})
                       </p>
                     </div>
                     <div>
-                      <span className="text-muted-foreground">Batas Biaya Konten:</span>
-                      <p className="font-mono font-semibold">{fmtIdr(item.maxBudgetIdr)}</p>
+                      <p className="font-mono uppercase text-muted-foreground">Batas Biaya Konten</p>
+                      <p className="font-mono font-semibold mt-0.5">{fmtIdr(item.maxBudgetIdr)}</p>
                     </div>
                     <div>
-                      <span className="text-muted-foreground">Status QC / Claim:</span>
-                      <p className="font-mono">
-                        {item.qcResult?.passed ? "QC LOLOS" : "Menunggu QC / Asset"} |{" "}
+                      <p className="font-mono uppercase text-muted-foreground">QC &amp; Claim</p>
+                      <p className="font-mono mt-0.5">
+                        {item.qcResult?.passed ? "QC LOLOS" : "Menunggu QC"} |{" "}
                         {item.claimResult?.passed ? "CLAIM LOLOS" : "Menunggu Cek"}
                       </p>
                     </div>
@@ -218,11 +224,11 @@ export default function ApprovalInboxPage() {
                 </div>
 
                 {asset && (
-                  <div className="md:col-span-3 rounded border border-border bg-background p-2 space-y-1">
+                  <div className="md:col-span-3 border border-border bg-background p-2 space-y-1">
                     <img
                       src={asset.fileUrl}
                       alt={asset.name}
-                      className="w-full h-36 object-contain rounded bg-black/5"
+                      className="w-full h-36 object-contain bg-black/5"
                     />
                     <p className="font-mono text-xs truncate">
                       {asset.width ?? "?"}x{asset.height ?? "?"} px
@@ -232,18 +238,18 @@ export default function ApprovalInboxPage() {
               </div>
 
               {attempt && (
-                <div className="rounded border border-border bg-background p-2.5 text-xs font-mono">
-                  Attempt {attempt.id}: {attempt.status} | Idempotency: {attempt.idempotencyKey}
-                  {attempt.platformPostUrl ? ` | URL: ${attempt.platformPostUrl}` : ""}
+                <div className="mx-4 mb-3 border border-border bg-background px-3 py-2 text-xs font-mono">
+                  ATTEMPT {attempt.id}: {attempt.status} | KEY {attempt.idempotencyKey}
+                  {attempt.platformPostUrl ? ` | URL ${attempt.platformPostUrl}` : ""}
                 </div>
               )}
 
-              <div className="pt-3 border-t border-border flex flex-wrap items-center gap-2 text-xs">
+              <div className="px-4 py-3 border-t border-border bg-background flex flex-wrap items-center gap-2 text-xs">
                 <button
                   type="button"
                   disabled={busyId === item.id}
                   onClick={() => void handleDecision(item.id, "APPROVED")}
-                  className="rounded bg-primary px-3 py-1.5 font-semibold text-primary-foreground disabled:opacity-50"
+                  className="bg-primary px-3.5 py-1.5 font-semibold text-primary-foreground disabled:opacity-50"
                 >
                   Approve
                 </button>
@@ -251,7 +257,7 @@ export default function ApprovalInboxPage() {
                   type="button"
                   disabled={busyId === item.id}
                   onClick={() => void handleDecision(item.id, "REVISION_REQUESTED")}
-                  className="rounded border border-border-strong bg-background px-2.5 py-1.5 font-medium"
+                  className="border border-border-strong bg-surface px-2.5 py-1.5 font-medium hover:border-ink"
                 >
                   Minta Revisi
                 </button>
@@ -259,7 +265,7 @@ export default function ApprovalInboxPage() {
                   type="button"
                   disabled={busyId === item.id}
                   onClick={() => void handleDecision(item.id, "DEFERRED")}
-                  className="rounded border border-border-strong bg-background px-2.5 py-1.5 font-medium"
+                  className="border border-border-strong bg-surface px-2.5 py-1.5 font-medium hover:border-ink"
                 >
                   Tunda
                 </button>
@@ -267,7 +273,7 @@ export default function ApprovalInboxPage() {
                   type="button"
                   disabled={busyId === item.id}
                   onClick={() => void handleDecision(item.id, "REJECTED")}
-                  className="rounded border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 font-medium text-destructive"
+                  className="border border-destructive/40 bg-surface px-2.5 py-1.5 font-medium text-destructive"
                 >
                   Tolak
                 </button>
@@ -278,7 +284,7 @@ export default function ApprovalInboxPage() {
                   type="button"
                   disabled={busyId === item.id}
                   onClick={() => void handlePublish(item.id)}
-                  className="rounded border border-success/50 bg-success/10 px-3 py-1.5 font-semibold text-success disabled:opacity-50"
+                  className="border border-success bg-success/10 px-3 py-1.5 font-semibold text-success disabled:opacity-50"
                 >
                   Publish ({account?.mode ?? "SANDBOX"})
                 </button>
@@ -287,7 +293,7 @@ export default function ApprovalInboxPage() {
                   type="button"
                   disabled={busyId === item.id}
                   onClick={() => void handlePublish(item.id, { simulateTimeout: true })}
-                  className="rounded border border-warning/50 bg-warning/10 px-2.5 py-1.5 font-medium text-warning"
+                  className="border border-border-strong bg-surface px-2.5 py-1.5 font-medium hover:border-ink"
                 >
                   Simulasi Timeout
                 </button>
@@ -297,7 +303,7 @@ export default function ApprovalInboxPage() {
                     type="button"
                     disabled={busyId === item.id}
                     onClick={() => void handlePublish(item.id, { verifyUncertain: true })}
-                    className="rounded bg-warning px-2.5 py-1.5 font-semibold text-black"
+                    className="bg-signal px-2.5 py-1.5 font-bold text-signal-foreground border border-ink"
                   >
                     Verifikasi Platform &amp; Retry
                   </button>
@@ -305,7 +311,7 @@ export default function ApprovalInboxPage() {
 
                 <a
                   href={`/api/export/${item.id}?role=${persona}`}
-                  className="ml-auto rounded border border-border-strong bg-secondary px-2.5 py-1.5 font-medium"
+                  className="ml-auto border border-border-strong bg-surface px-2.5 py-1.5 font-medium hover:border-ink"
                 >
                   Export Paket
                 </a>

@@ -45,17 +45,20 @@ export default function AnalyticsPage() {
     return rows.reduce((acc, r) => acc + (r[key] ?? 0), 0);
   };
 
-  const maxClicks = Math.max(
-    1,
-    ...snapshot.metricSnapshots.map((m) => m.clicks ?? 0)
-  );
+  const maxClicks = Math.max(1, ...snapshot.metricSnapshots.map((m) => m.clicks ?? 0));
 
   return (
     <div className="p-6 max-w-5xl space-y-6">
-      <div className="border-b border-border pb-4 flex flex-wrap items-center justify-between gap-3">
+      {/* Pure Swiss-Minimal Metrics Header */}
+      <div className="border-b border-border pb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-lg font-bold">Analytics, Simulasi 7 Hari &amp; Iterasi</h1>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs font-mono uppercase tracking-widest text-muted-foreground">
+            07 / ANALYTICS &amp; SIMULASI
+          </p>
+          <h1 className="font-display text-2xl font-bold tracking-tight mt-0.5">
+            Analytics, Simulasi 7 Hari &amp; Iterasi
+          </h1>
+          <p className="text-xs text-muted-foreground mt-1">
             Metrik yang belum tersedia dari API platform ditulis &quot;Tidak tersedia&quot;, bukan 0. Data simulasi selalu berlabel eksplisit.
           </p>
         </div>
@@ -64,7 +67,7 @@ export default function AnalyticsPage() {
             type="button"
             disabled={busy}
             onClick={() => void runAction("simulate_7d")}
-            className="rounded bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+            className="bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50"
           >
             Jalankan Simulasi 7 Hari
           </button>
@@ -72,7 +75,7 @@ export default function AnalyticsPage() {
             type="button"
             disabled={busy || !hasSnapshots}
             onClick={() => void runAction("propose_replan")}
-            className="rounded border border-border-strong bg-surface px-3.5 py-2 text-xs font-semibold disabled:opacity-50"
+            className="border border-border-strong bg-surface px-3.5 py-2 text-xs font-semibold hover:border-ink disabled:opacity-50"
           >
             Ajukan Iterasi (propose_replan)
           </button>
@@ -80,28 +83,28 @@ export default function AnalyticsPage() {
       </div>
 
       {feedback && (
-        <div className="rounded border border-primary/40 bg-primary/10 px-3 py-2 text-xs">
+        <div className="border border-border-strong bg-surface px-3.5 py-2.5 text-xs border-l-4 border-l-primary">
           {feedback}
         </div>
       )}
 
-      {/* Editorial stat rows separated by hairlines (Square style, anti-slop) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="rounded border border-border bg-surface p-4 space-y-3 text-xs tabular-nums">
-          <div className="flex justify-between items-center border-b border-border pb-2">
-            <span className="font-semibold text-sm">Instagram</span>
-            <span className="font-mono px-2 py-0.5 rounded border border-border bg-background">
+      {/* Swiss Hairline Metric Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 border-t border-l border-border bg-surface">
+        <div className="border-r border-b border-border p-5 space-y-4 text-xs tabular-nums">
+          <div className="flex justify-between items-center border-b border-border pb-2.5">
+            <span className="font-display text-sm font-bold uppercase">Instagram</span>
+            <span className="font-mono px-2 py-0.5 border border-border bg-background">
               {hasSnapshots ? "SIMULASI" : "BELUM TERSEDIA"}
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-4">
             <div>
               <p className="text-muted-foreground uppercase font-mono">Impresi</p>
-              <p className="text-lg font-mono font-bold mt-0.5">{fmtNum(sumField(igSnaps, "impressions"))}</p>
+              <p className="text-2xl font-mono font-bold mt-0.5">{fmtNum(sumField(igSnaps, "impressions"))}</p>
             </div>
             <div>
               <p className="text-muted-foreground uppercase font-mono">Klik</p>
-              <p className="text-lg font-mono font-bold mt-0.5">{fmtNum(sumField(igSnaps, "clicks"))}</p>
+              <p className="text-2xl font-mono font-bold mt-0.5">{fmtNum(sumField(igSnaps, "clicks"))}</p>
             </div>
             <div>
               <p className="text-muted-foreground uppercase font-mono">Leads Simulasi</p>
@@ -114,21 +117,21 @@ export default function AnalyticsPage() {
           </div>
         </div>
 
-        <div className="rounded border border-border bg-surface p-4 space-y-3 text-xs tabular-nums">
-          <div className="flex justify-between items-center border-b border-border pb-2">
-            <span className="font-semibold text-sm">TikTok</span>
-            <span className="font-mono px-2 py-0.5 rounded border border-border bg-background">
+        <div className="border-r border-b border-border p-5 space-y-4 text-xs tabular-nums">
+          <div className="flex justify-between items-center border-b border-border pb-2.5">
+            <span className="font-display text-sm font-bold uppercase">TikTok</span>
+            <span className="font-mono px-2 py-0.5 border border-border bg-background">
               {hasSnapshots ? "SANDBOX (SIMULASI)" : "BELUM TERSEDIA"}
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-4">
             <div>
               <p className="text-muted-foreground uppercase font-mono">Impresi</p>
-              <p className="text-lg font-mono font-bold mt-0.5">{fmtNum(sumField(ttSnaps, "impressions"))}</p>
+              <p className="text-2xl font-mono font-bold mt-0.5">{fmtNum(sumField(ttSnaps, "impressions"))}</p>
             </div>
             <div>
               <p className="text-muted-foreground uppercase font-mono">Klik</p>
-              <p className="text-lg font-mono font-bold mt-0.5">{fmtNum(sumField(ttSnaps, "clicks"))}</p>
+              <p className="text-2xl font-mono font-bold mt-0.5">{fmtNum(sumField(ttSnaps, "clicks"))}</p>
             </div>
             <div>
               <p className="text-muted-foreground uppercase font-mono">Leads Simulasi</p>
@@ -143,14 +146,16 @@ export default function AnalyticsPage() {
       </div>
 
       {hasSnapshots && (
-        <section className="rounded border border-border bg-surface p-4 space-y-3 text-xs">
-          <div className="flex items-center justify-between border-b border-border pb-2">
-            <h2 className="text-sm font-semibold">Tren Klik Harian (IG vs TikTok Sandbox)</h2>
-            <span className="font-mono px-2 py-0.5 rounded bg-warning/15 text-warning">
+        <section className="border border-border bg-surface p-5 space-y-3 text-xs">
+          <div className="flex items-center justify-between border-b border-border pb-2.5">
+            <h2 className="font-display text-sm font-bold uppercase">
+              Tren Klik Harian (IG vs TikTok Sandbox)
+            </h2>
+            <span className="font-mono px-2 py-0.5 border border-border bg-background">
               SIMULASI
             </span>
           </div>
-          <div className="space-y-2 tabular-nums">
+          <div className="space-y-2.5 tabular-nums">
             {igSnaps.map((ig, idx) => {
               const tt = ttSnaps[idx];
               const igW = Math.round(((ig.clicks ?? 0) / maxClicks) * 100);
@@ -163,14 +168,14 @@ export default function AnalyticsPage() {
                   <div className="col-span-9 sm:col-span-10 space-y-1">
                     <div className="flex items-center gap-2">
                       <span className="w-14 font-mono">IG ({ig.clicks})</span>
-                      <div className="flex-1 h-2 rounded bg-background overflow-hidden">
+                      <div className="flex-1 h-2 bg-background overflow-hidden">
                         <div className="h-full bg-primary" style={{ width: `${igW}%` }} />
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="w-14 font-mono text-muted-foreground">TT ({tt?.clicks ?? 0})</span>
-                      <div className="flex-1 h-2 rounded bg-background overflow-hidden">
-                        <div className="h-full bg-border-strong" style={{ width: `${ttW}%` }} />
+                      <div className="flex-1 h-2 bg-background overflow-hidden">
+                        <div className="h-full bg-ink" style={{ width: `${ttW}%` }} />
                       </div>
                     </div>
                   </div>
@@ -182,30 +187,36 @@ export default function AnalyticsPage() {
       )}
 
       {snapshot.insights.length > 0 && (
-        <section className="rounded border border-border bg-surface p-4 space-y-3 text-xs">
-          <div className="flex items-center justify-between border-b border-border pb-2">
-            <h2 className="text-sm font-semibold">Insight &amp; Rekomendasi Showcaller</h2>
-            <span className="font-mono px-2 py-0.5 rounded bg-warning/15 text-warning">
+        <section className="border border-border bg-surface p-5 space-y-4 text-xs">
+          <div className="flex items-center justify-between border-b border-border pb-2.5">
+            <h2 className="font-display text-sm font-bold uppercase">
+              Insight &amp; Rekomendasi Iterasi
+            </h2>
+            <span className="font-mono px-2 py-0.5 border border-border bg-background">
               SIMULASI 7 HARI
             </span>
           </div>
           {snapshot.insights.map((ins) => (
-            <div key={ins.id} className="space-y-2">
-              <div>
-                <p className="font-mono uppercase text-muted-foreground">Fakta Terukur</p>
-                {ins.facts.map((f, i) => (
-                  <p key={i}>• {f}</p>
-                ))}
+            <div key={ins.id} className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="border border-border bg-background p-3 space-y-1.5">
+                  <p className="font-mono uppercase font-bold text-foreground">Fakta Terukur</p>
+                  {ins.facts.map((f, i) => (
+                    <p key={i}>• {f}</p>
+                  ))}
+                </div>
+                <div className="border border-border bg-background p-3 space-y-1.5">
+                  <p className="font-mono uppercase font-bold text-muted-foreground">Dugaan / Hipotesis</p>
+                  {ins.hypotheses.map((h, i) => (
+                    <p key={i}>• {h}</p>
+                  ))}
+                </div>
               </div>
-              <div>
-                <p className="font-mono uppercase text-muted-foreground">Dugaan / Hipotesis</p>
-                {ins.hypotheses.map((h, i) => (
-                  <p key={i}>• {h}</p>
-                ))}
-              </div>
-              <div className="rounded border border-primary/30 bg-primary/10 p-2.5">
-                <p className="font-semibold">Usulan Aksi (Berhenti di Approval):</p>
-                <p>{ins.recommendedAction}</p>
+              <div className="border-l-4 border-primary bg-background px-3.5 py-2.5">
+                <p className="font-mono uppercase font-bold text-primary">
+                  Usulan Aksi (Berhenti di Approval)
+                </p>
+                <p className="mt-1">{ins.recommendedAction}</p>
               </div>
             </div>
           ))}

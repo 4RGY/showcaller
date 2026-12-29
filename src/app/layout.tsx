@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
-import { Instrument_Serif, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { JetBrains_Mono, Plus_Jakarta_Sans, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 
-const instrumentSerif = Instrument_Serif({
+const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
-  variable: "--font-instrument-serif",
-  weight: ["400"],
-  style: ["normal", "italic"],
+  variable: "--font-space-grotesk",
+  weight: ["500", "600", "700"],
 });
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -22,9 +21,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Showcaller | Campaign Agent & Human-in-the-Loop Studio",
+  title: "Showcaller | Campaign Agent untuk Bisnis Lokal",
   description:
-    "The campaign agent that calls the shots, humans make the show. Guardrail deterministik, koordinasi designer manusia, dan approval gate terikat versi.",
+    "The campaign agent that calls the shots, humans make the show. Guardrail bisnis deterministik, koordinasi designer manusia, dan approval gate terikat versi.",
 };
 
 export default function RootLayout({
@@ -36,7 +35,7 @@ export default function RootLayout({
     <html
       lang="id"
       suppressHydrationWarning
-      className={`${instrumentSerif.variable} ${plusJakarta.variable} ${jetbrainsMono.variable}`}
+      className={`${spaceGrotesk.variable} ${plusJakarta.variable} ${jetbrainsMono.variable}`}
     >
       <head>
         <script

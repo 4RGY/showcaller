@@ -35,19 +35,24 @@ export default function CalendarPage() {
   return (
     <div className="p-6 max-w-5xl space-y-6">
       <div className="border-b border-border pb-4">
-        <h1 className="text-lg font-bold">Kalender Konten (Asia/Jakarta)</h1>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs font-mono uppercase tracking-widest text-muted-foreground">
+          05 / KALENDER WIB
+        </p>
+        <h1 className="font-display text-2xl font-bold tracking-tight mt-0.5">
+          Kalender Konten (Asia/Jakarta)
+        </h1>
+        <p className="text-xs text-muted-foreground mt-1">
           Jadwal tayang seluruh kanal dengan zona waktu WIB dan kontrol geser jadwal terikat versi.
         </p>
       </div>
 
       {feedback && (
-        <div className="rounded border border-primary/40 bg-primary/10 px-3 py-2 text-xs">
+        <div className="border border-border-strong bg-surface px-3.5 py-2.5 text-xs border-l-4 border-l-primary">
           {feedback}
         </div>
       )}
 
-      <div className="rounded border border-border bg-surface divide-y divide-border">
+      <div className="border border-border bg-surface divide-y divide-border">
         {snapshot.contentItems.map((item) => {
           const acc = snapshot.connectedAccounts.find((a) => a.id === item.targetAccountId);
           return (
@@ -55,17 +60,17 @@ export default function CalendarPage() {
               <div className="space-y-1">
                 <p className="text-sm font-semibold">{item.title}</p>
                 <p className="text-muted-foreground font-mono">
-                  {fmtWib(item.scheduledAt)} | Channel: {item.platform.toUpperCase()} ({acc?.mode ?? "SANDBOX"})
+                  {fmtWib(item.scheduledAt)} | {item.platform.toUpperCase()} ({acc?.mode ?? "SANDBOX"})
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <span className="font-mono px-2 py-0.5 rounded border border-border bg-background">
+                <span className="font-mono px-2 py-0.5 border border-border bg-background font-semibold">
                   {item.status}
                 </span>
                 <button
                   type="button"
                   onClick={() => void handleShiftOneDay(item.id, item.scheduledAt)}
-                  className="rounded border border-border-strong bg-background px-2.5 py-1 font-medium hover:border-primary/60"
+                  className="border border-border-strong bg-background px-2.5 py-1 font-medium hover:border-ink"
                 >
                   Geser +1 Hari
                 </button>

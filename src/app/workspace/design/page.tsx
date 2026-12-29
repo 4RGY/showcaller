@@ -68,18 +68,24 @@ export default function DesignTasksPage() {
 
   return (
     <div className="p-6 max-w-5xl space-y-6">
-      <div className="border-b border-border pb-4 flex flex-wrap items-center justify-between gap-2">
+      {/* Constructivism-Editorial Studio Header */}
+      <div className="border-b-2 border-ink pb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-lg font-bold">Tugas Design &amp; QC Teknis</h1>
-          <p className="text-xs text-muted-foreground">
-            Visual final dibuat oleh designer manusia. Showcaller menyusun design brief, storyboard, dan menjalankan QC rasio serta format API.
+          <p className="text-xs font-mono uppercase tracking-widest text-primary font-bold">
+            03 / PRODUKSI VISUAL
+          </p>
+          <h1 className="font-display text-2xl font-bold uppercase tracking-tight mt-0.5">
+            Tugas Design &amp; QC Teknis
+          </h1>
+          <p className="text-xs text-muted-foreground mt-1">
+            Visual final dibuat oleh designer manusia. Showcaller menyusun design brief, storyboard, dan memvalidasi spesifikasi teknis.
           </p>
         </div>
         {persona !== "DESIGNER" && persona !== "OWNER" && (
           <button
             type="button"
             onClick={() => setPersona("DESIGNER")}
-            className="rounded border border-primary/40 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary"
+            className="neo-pill bg-signal px-3 py-1.5 text-xs font-bold text-signal-foreground"
           >
             Beralih ke Peran Designer untuk Upload
           </button>
@@ -87,12 +93,12 @@ export default function DesignTasksPage() {
       </div>
 
       {feedback && (
-        <div className="rounded border border-primary/40 bg-primary/10 px-3 py-2 text-xs">
+        <div className="border-2 border-ink bg-signal/25 px-3 py-2 text-xs font-semibold">
           {feedback}
         </div>
       )}
 
-      <div className="space-y-4">
+      <div className="space-y-6">
         {snapshot.designTasks.map((task) => {
           const content = snapshot.contentItems.find((c) => c.id === task.contentItemId);
           const asset = content?.assetId
@@ -101,56 +107,64 @@ export default function DesignTasksPage() {
           const qc = content?.qcResult;
 
           return (
-            <div key={task.id} className="rounded border border-border bg-surface p-4 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+            <div key={task.id} className="border-2 border-ink bg-surface overflow-hidden">
+              <div className="bg-ink text-background px-4 py-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-sm font-semibold">{task.brief.keyMessage}</p>
-                  <p className="text-xs text-muted-foreground">
-                    PIC: {task.assignedToName} | Target: {task.targetPlatform.toUpperCase()} ({task.targetRatio}) | Deadline: {fmtWib(task.deadline)}
+                  <p className="font-display text-sm font-bold uppercase">{task.brief.keyMessage}</p>
+                  <p className="text-xs font-mono opacity-80">
+                    PIC: {task.assignedToName} | {task.targetPlatform.toUpperCase()} ({task.targetRatio}) | {fmtWib(task.deadline)}
                   </p>
                 </div>
-                <span className="text-xs font-mono px-2 py-0.5 rounded border border-warning/40 bg-warning/10 text-warning">
+                <span className="text-xs font-mono font-bold px-2.5 py-0.5 bg-signal text-signal-foreground border border-ink">
                   {task.status} (v{task.currentVersion})
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 text-xs">
-                <div className="md:col-span-5 space-y-1.5">
-                  <p className="font-mono uppercase text-muted-foreground">Design Brief</p>
-                  <p><span className="font-semibold">Tujuan:</span> {task.brief.goal}</p>
-                  <p><span className="font-semibold">Teks di Visual:</span> {task.brief.onImageText}</p>
-                  <p><span className="font-semibold">Sumber Asset:</span> {task.brief.sourceAssetNote}</p>
-                  <p><span className="font-semibold">Spesifikasi QC:</span> {task.brief.ratio} ({task.brief.formatHint})</p>
+              <div className="p-4 grid grid-cols-1 md:grid-cols-12 gap-5 text-xs">
+                <div className="md:col-span-5 space-y-2">
+                  <p className="font-mono uppercase font-bold text-primary">Design Brief</p>
+                  <div className="space-y-1.5 border-l-2 border-primary pl-3">
+                    <p><span className="font-semibold">Tujuan:</span> {task.brief.goal}</p>
+                    <p><span className="font-semibold">Teks di Visual:</span> {task.brief.onImageText}</p>
+                    <p><span className="font-semibold">Sumber Asset:</span> {task.brief.sourceAssetNote}</p>
+                    <p><span className="font-semibold">Spesifikasi QC:</span> {task.brief.ratio} ({task.brief.formatHint})</p>
+                  </div>
                 </div>
 
-                <div className="md:col-span-4 space-y-1.5">
-                  <p className="font-mono uppercase text-muted-foreground">Storyboard Video</p>
+                <div className="md:col-span-4 space-y-2">
+                  <p className="font-mono uppercase font-bold text-muted-foreground">Storyboard Video</p>
                   {(task.storyboard ?? []).length === 0 ? (
                     <p className="text-muted-foreground">Format gambar statis (tanpa storyboard video).</p>
                   ) : (
-                    (task.storyboard ?? []).map((s) => (
-                      <p key={s.scene}>
-                        <span className="font-mono font-semibold">Scene {s.scene} ({s.durationSec}s):</span> {s.visual}
-                      </p>
-                    ))
+                    <div className="space-y-1.5">
+                      {(task.storyboard ?? []).map((s) => (
+                        <div key={s.scene} className="border-b border-border pb-1.5">
+                          <span className="font-mono font-bold text-primary">0{s.scene}</span>{" "}
+                          <span className="font-mono text-muted-foreground">({s.durationSec}s)</span>{" "}
+                          <span>{s.visual}</span>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
 
                 <div className="md:col-span-3">
-                  <p className="font-mono uppercase text-muted-foreground mb-1.5">Preview Asset</p>
+                  <p className="font-mono uppercase font-bold text-muted-foreground mb-2">
+                    Visual Preview
+                  </p>
                   {asset ? (
-                    <div className="rounded border border-border bg-background p-2 space-y-1.5">
+                    <div className="neo-card bg-background p-2 space-y-1.5">
                       <img
                         src={asset.fileUrl}
                         alt={asset.name}
-                        className="w-full h-44 object-contain rounded bg-black/5"
+                        className="w-full h-44 object-contain bg-black/5"
                       />
                       <p className="font-mono text-xs truncate">{asset.name}</p>
                     </div>
                   ) : (
-                    <div className="h-44 rounded border border-dashed border-border-strong bg-background flex flex-col items-center justify-center text-muted-foreground p-3 text-center gap-1.5">
+                    <div className="h-44 border-2 border-dashed border-border-strong bg-background flex flex-col items-center justify-center text-muted-foreground p-3 text-center gap-1.5">
                       <ImageIcon className="h-6 w-6" />
-                      <span>Belum ada asset diunggah</span>
+                      <span>Menunggu upload designer</span>
                     </div>
                   )}
                 </div>
@@ -158,20 +172,20 @@ export default function DesignTasksPage() {
 
               {qc && (
                 <div
-                  className={`rounded border p-3 text-xs space-y-1 ${
+                  className={`mx-4 mb-4 border p-3 text-xs space-y-1 ${
                     qc.passed
-                      ? "border-success/40 bg-success/5"
-                      : "border-destructive/40 bg-destructive/5"
+                      ? "border-success bg-success/5"
+                      : "border-primary bg-primary/5"
                   }`}
                 >
-                  <div className="flex items-center gap-1.5 font-semibold">
+                  <div className="flex items-center gap-1.5 font-bold font-mono uppercase">
                     {qc.passed ? (
                       <CheckCircle2 className="h-4 w-4 text-success" />
                     ) : (
-                      <XCircle className="h-4 w-4 text-destructive" />
+                      <XCircle className="h-4 w-4 text-primary" />
                     )}
                     <span>
-                      Hasil QC Teknis: {qc.passed ? "LOLOS" : "DITOLAK (Perlu Revisi)"}
+                      QC Teknis: {qc.passed ? "LOLOS" : "DITOLAK (Perlu Revisi)"}
                     </span>
                   </div>
                   {qc.issues.map((issue, i) => (
@@ -179,14 +193,14 @@ export default function DesignTasksPage() {
                   ))}
                   {asset && (
                     <p className="font-mono text-muted-foreground pt-1">
-                      Dimensi terbaca: {asset.width ?? "?"}x{asset.height ?? "?"} px | {asset.mimeType}
+                      Dimensi: {asset.width ?? "?"}x{asset.height ?? "?"} px | {asset.mimeType}
                     </p>
                   )}
                 </div>
               )}
 
-              <div className="pt-3 border-t border-border flex flex-wrap items-center gap-2 text-xs">
-                <label className="inline-flex items-center gap-1.5 rounded border border-border-strong bg-background px-3 py-1.5 font-medium cursor-pointer hover:border-primary/60">
+              <div className="px-4 py-3 border-t border-border bg-background flex flex-wrap items-center gap-2.5 text-xs">
+                <label className="neo-pill inline-flex items-center gap-1.5 bg-surface px-3 py-1.5 font-semibold cursor-pointer">
                   <Upload className="h-3.5 w-3.5" />
                   <span>Upload Gambar Asli (JPEG/PNG)</span>
                   <input
@@ -202,7 +216,7 @@ export default function DesignTasksPage() {
                   type="button"
                   disabled={busyTaskId === task.id}
                   onClick={() => void runFixtureUpload(task.id, "fail_1x1_png")}
-                  className="rounded border border-destructive/40 bg-destructive/10 px-3 py-1.5 font-medium text-destructive disabled:opacity-50"
+                  className="border border-primary bg-surface px-3 py-1.5 font-semibold text-primary hover:bg-primary/10 disabled:opacity-50"
                 >
                   Uji Gagal QC (1:1 PNG)
                 </button>
@@ -211,7 +225,7 @@ export default function DesignTasksPage() {
                   type="button"
                   disabled={busyTaskId === task.id}
                   onClick={() => void runFixtureUpload(task.id, "pass_4x5_jpeg")}
-                  className="rounded bg-primary px-3 py-1.5 font-semibold text-primary-foreground disabled:opacity-50"
+                  className="neo-btn bg-primary px-3 py-1.5 font-bold text-primary-foreground disabled:opacity-50"
                 >
                   Uji Lolos QC (4:5 JPEG)
                 </button>

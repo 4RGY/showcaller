@@ -24,56 +24,63 @@ export default async function PublicPromoLandingPage({
   );
 
   return (
-    <div className="min-h-screen bg-background text-foreground py-10 px-4">
-      <div className="mx-auto max-w-lg rounded border border-border bg-surface p-6 space-y-6">
-        <div className="border-b border-border pb-4 space-y-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-mono uppercase tracking-wider text-primary">
-              {brandName} | {brandRegion}
-            </span>
-            <span className="text-xs font-mono px-2 py-0.5 rounded border border-border bg-background">
-              {landingPage.isPublished ? "PROMO AKTIF" : "PREVIEW DRAFT"}
-            </span>
-          </div>
-          <h1 className="text-xl font-bold tracking-tight pt-1">{landingPage.title}</h1>
-          <p className="text-xs text-muted-foreground">{landingPage.promoTerms}</p>
+    <div className="min-h-screen swiss-grid-bg text-foreground py-10 px-4">
+      <div className="mx-auto max-w-lg neo-card bg-surface overflow-hidden">
+        <div className="bg-ink text-background px-6 py-4 flex items-center justify-between gap-2">
+          <span className="text-xs font-mono uppercase tracking-widest font-bold text-signal">
+            {brandName} // {brandRegion}
+          </span>
+          <span className="text-xs font-mono px-2 py-0.5 bg-primary text-primary-foreground font-bold">
+            {landingPage.isPublished ? "PROMO AKTIF" : "PREVIEW DRAFT"}
+          </span>
         </div>
 
-        <div className="rounded border border-primary/30 bg-primary/10 p-4 flex items-center justify-between gap-4 tabular-nums">
-          <div>
-            <p className="text-xs text-muted-foreground">Harga Paket Promo</p>
-            <p className="text-2xl font-bold font-mono text-primary">
-              {fmtIdr(landingPage.promoPriceIdr)}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Normal satuan: {fmtIdr(normalPriceIdr)} | Kuota: {landingPage.quota} voucher
-            </p>
+        <div className="p-6 space-y-6">
+          <div className="space-y-1.5 border-b border-border pb-4">
+            <h1 className="font-display text-2xl font-bold uppercase tracking-tight">
+              {landingPage.title}
+            </h1>
+            <p className="text-xs text-muted-foreground">{landingPage.promoTerms}</p>
           </div>
-          <div className="text-right">
-            <p className="text-xs text-muted-foreground">Kode Voucher</p>
-            <p className="text-base font-mono font-bold tracking-wider">
-              {landingPage.voucherCode}
-            </p>
+
+          <div className="border-2 border-ink bg-signal p-4 flex items-center justify-between gap-4 tabular-nums text-signal-foreground">
+            <div>
+              <p className="text-xs font-mono uppercase font-bold">Harga Paket Promo</p>
+              <p className="font-display text-3xl font-bold font-mono mt-0.5">
+                {fmtIdr(landingPage.promoPriceIdr)}
+              </p>
+              <p className="text-xs mt-1">
+                Normal satuan: {fmtIdr(normalPriceIdr)} | Kuota: {landingPage.quota} voucher
+              </p>
+            </div>
+            <div className="text-right border-l-2 border-ink pl-4">
+              <p className="text-xs font-mono uppercase font-bold">Voucher</p>
+              <p className="text-base font-mono font-bold tracking-wider mt-0.5">
+                {landingPage.voucherCode}
+              </p>
+            </div>
           </div>
-        </div>
 
-        <div className="space-y-3">
-          <h2 className="text-sm font-semibold">Isi Data untuk Klaim Voucher</h2>
-          <PublicLeadForm slug={landingPage.slug} defaultInterest={productName} />
-        </div>
+          <div className="space-y-3">
+            <h2 className="font-display text-sm font-bold uppercase">
+              Isi Data untuk Klaim Voucher
+            </h2>
+            <PublicLeadForm slug={landingPage.slug} defaultInterest={productName} />
+          </div>
 
-        <div className="pt-3 border-t border-border flex flex-wrap items-center justify-between gap-2 text-xs">
-          <a
-            href={`https://wa.me/${landingPage.whatsappNumber}?text=${waText}`}
-            target="_blank"
-            rel="noreferrer"
-            className="rounded border border-border-strong bg-background px-3 py-2 font-medium hover:border-primary/60"
-          >
-            Tanya via WhatsApp
-          </a>
-          <Link href="/workspace/landing" className="text-muted-foreground underline">
-            Kembali ke Control Room
-          </Link>
+          <div className="pt-3 border-t border-border flex flex-wrap items-center justify-between gap-2 text-xs">
+            <a
+              href={`https://wa.me/${landingPage.whatsappNumber}?text=${waText}`}
+              target="_blank"
+              rel="noreferrer"
+              className="neo-pill bg-background px-3 py-1.5 font-semibold"
+            >
+              Tanya via WhatsApp
+            </a>
+            <Link href="/workspace/landing" className="text-muted-foreground underline">
+              Kembali ke Control Room
+            </Link>
+          </div>
         </div>
       </div>
     </div>

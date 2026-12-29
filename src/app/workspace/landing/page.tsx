@@ -11,7 +11,7 @@ export default function LandingAndLeadsPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
 
   if (!snapshot) {
-    return <div className="p-6 text-sm text-muted-foreground">Memuat landing page & leads...</div>;
+    return <div className="p-6 text-sm text-muted-foreground">Memuat landing page &amp; leads...</div>;
   }
 
   const handleTogglePublish = async (landingPageId: string, publish: boolean) => {
@@ -36,22 +36,27 @@ export default function LandingAndLeadsPage() {
 
   return (
     <div className="p-6 max-w-5xl space-y-6">
-      <div className="border-b border-border pb-4 flex flex-wrap items-center justify-between gap-2">
+      <div className="border-b border-border pb-4 flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-lg font-bold">Landing Page, UTM/QR & Leads</h1>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs font-mono uppercase tracking-widest text-muted-foreground">
+            06 / LANDING &amp; LEADS
+          </p>
+          <h1 className="font-display text-2xl font-bold tracking-tight mt-0.5">
+            Landing Page, UTM/QR &amp; Leads
+          </h1>
+          <p className="text-xs text-muted-foreground mt-1">
             Pelacakan klik, voucher, QR code otomatis, dan lead masuk dengan persetujuan dihubungi.
           </p>
         </div>
         {persona === "DESIGNER" && (
-          <span className="text-xs font-mono px-2.5 py-1 rounded border border-warning/40 bg-warning/10 text-warning">
-            RBAC Designer: Kontak Lead Dibatasi
+          <span className="text-xs font-mono px-2.5 py-1 border border-warning bg-warning/10 text-warning font-semibold">
+            RBAC DESIGNER: KONTAK LEAD DIBATASI
           </span>
         )}
       </div>
 
       {feedback && (
-        <div className="rounded border border-primary/40 bg-primary/10 px-3 py-2 text-xs">
+        <div className="border border-border-strong bg-surface px-3.5 py-2.5 text-xs border-l-4 border-l-primary">
           {feedback}
         </div>
       )}
@@ -60,13 +65,13 @@ export default function LandingAndLeadsPage() {
         {snapshot.landingPages.map((lp) => {
           const igUtmPath = `/p/${lp.slug}?utm_source=instagram&utm_campaign=${lp.utmCampaign}`;
           return (
-            <div key={lp.id} className="rounded border border-border bg-surface p-4 space-y-4 text-xs">
+            <div key={lp.id} className="border border-border bg-surface p-5 space-y-4 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
                 <div>
-                  <p className="text-sm font-semibold">{lp.title}</p>
+                  <p className="font-display text-base font-bold uppercase">{lp.title}</p>
                   <p className="text-muted-foreground mt-0.5">{lp.promoTerms}</p>
                 </div>
-                <span className="font-mono px-2 py-0.5 rounded border border-border bg-background">
+                <span className="font-mono px-2 py-0.5 border border-ink bg-background font-bold">
                   {lp.isPublished ? "PUBLISHED" : "DRAFT"}
                 </span>
               </div>
@@ -75,27 +80,27 @@ export default function LandingAndLeadsPage() {
                 <div className="md:col-span-8 space-y-3">
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
                     <div>
-                      <span className="text-muted-foreground">Harga Promo</span>
-                      <p className="font-mono font-semibold">{fmtIdr(lp.promoPriceIdr)}</p>
+                      <span className="font-mono uppercase text-muted-foreground">Harga Promo</span>
+                      <p className="font-mono font-bold text-sm mt-0.5">{fmtIdr(lp.promoPriceIdr)}</p>
                     </div>
                     <div>
-                      <span className="text-muted-foreground">Kode Voucher</span>
-                      <p className="font-mono font-semibold">{lp.voucherCode}</p>
+                      <span className="font-mono uppercase text-muted-foreground">Voucher</span>
+                      <p className="font-mono font-bold text-sm mt-0.5">{lp.voucherCode}</p>
                     </div>
                     <div>
-                      <span className="text-muted-foreground">Klik Halaman</span>
-                      <p className="font-mono font-semibold">{lp.clickCount}</p>
+                      <span className="font-mono uppercase text-muted-foreground">Klik</span>
+                      <p className="font-mono font-bold text-sm mt-0.5">{lp.clickCount}</p>
                     </div>
                     <div>
-                      <span className="text-muted-foreground">Total Leads</span>
-                      <p className="font-mono font-semibold">
+                      <span className="font-mono uppercase text-muted-foreground">Leads</span>
+                      <p className="font-mono font-bold text-sm mt-0.5">
                         {persona === "DESIGNER" ? "Dibatasi" : snapshot.leads.length}
                       </p>
                     </div>
                   </div>
 
-                  <div className="rounded border border-border bg-background p-2.5 font-mono space-y-1">
-                    <p className="text-muted-foreground">UTM Link (Instagram):</p>
+                  <div className="border border-border bg-background p-2.5 font-mono space-y-1">
+                    <p className="text-muted-foreground">UTM LINK (INSTAGRAM):</p>
                     <p className="break-all text-foreground">{igUtmPath}</p>
                   </div>
 
@@ -103,7 +108,7 @@ export default function LandingAndLeadsPage() {
                     <button
                       type="button"
                       onClick={() => void handleTogglePublish(lp.id, !lp.isPublished)}
-                      className="rounded bg-primary px-3 py-1.5 font-semibold text-primary-foreground"
+                      className="bg-primary px-3.5 py-1.5 font-semibold text-primary-foreground"
                     >
                       {lp.isPublished ? "Tarik ke Draft" : "Approve & Publish Landing Page"}
                     </button>
@@ -111,7 +116,7 @@ export default function LandingAndLeadsPage() {
                       <button
                         type="button"
                         onClick={() => setPersona("OWNER")}
-                        className="underline text-primary"
+                        className="underline text-primary font-semibold"
                       >
                         Switch ke Owner untuk Publish
                       </button>
@@ -119,7 +124,7 @@ export default function LandingAndLeadsPage() {
                     <Link
                       href={igUtmPath}
                       target="_blank"
-                      className="inline-flex items-center gap-1.5 rounded border border-border-strong bg-background px-3 py-1.5 font-medium hover:border-primary/60"
+                      className="inline-flex items-center gap-1.5 border border-border-strong bg-background px-3 py-1.5 font-medium hover:border-ink"
                     >
                       <span>Buka Halaman Promo Publik</span>
                       <ExternalLink className="h-3.5 w-3.5" />
@@ -127,7 +132,7 @@ export default function LandingAndLeadsPage() {
                   </div>
                 </div>
 
-                <div className="md:col-span-4 flex flex-col items-center justify-center rounded border border-border bg-white p-3">
+                <div className="md:col-span-4 flex flex-col items-center justify-center neo-card bg-white p-3">
                   {lp.qrSvg ? (
                     <div
                       className="w-36 h-36 [&>svg]:w-full [&>svg]:h-full"
@@ -136,7 +141,7 @@ export default function LandingAndLeadsPage() {
                   ) : (
                     <p className="text-muted-foreground">QR belum dibuat</p>
                   )}
-                  <p className="text-xs font-mono text-black mt-1">Scan QR Promo</p>
+                  <p className="text-xs font-mono font-bold text-black mt-1">SCAN QR PROMO</p>
                 </div>
               </div>
             </div>
@@ -144,9 +149,9 @@ export default function LandingAndLeadsPage() {
         })}
       </div>
 
-      <section className="rounded border border-border bg-surface overflow-hidden">
+      <section className="border border-border bg-surface overflow-hidden">
         <div className="px-4 py-3 border-b border-border">
-          <h2 className="text-sm font-semibold">Daftar Leads Masuk</h2>
+          <h2 className="font-display text-sm font-bold uppercase">Daftar Leads Masuk</h2>
         </div>
         {persona === "DESIGNER" ? (
           <p className="p-4 text-xs text-muted-foreground">

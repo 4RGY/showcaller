@@ -31,57 +31,59 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4">
-      <div className="w-full max-w-md rounded border border-border bg-surface p-6 space-y-5">
-        <div className="space-y-1 border-b border-border pb-3">
-          <p className="text-xs font-mono uppercase tracking-wider text-primary">Showcaller</p>
-          <h1 className="text-xl font-bold">Masuk ke Workspace</h1>
+    <div className="min-h-screen swiss-grid-bg text-foreground flex items-center justify-center p-4">
+      <div className="w-full max-w-md neo-card bg-surface p-6 space-y-5">
+        <div className="space-y-1 border-b-2 border-ink pb-3">
+          <p className="text-xs font-mono uppercase tracking-wider text-primary font-bold">
+            SHOWCALLER // AUTH
+          </p>
+          <h1 className="font-display text-2xl font-bold uppercase">Masuk ke Workspace</h1>
           <p className="text-xs text-muted-foreground">
-            Atau langsung pakai Mode Demo Interaktif tanpa akun untuk menguji alur lengkap.
+            Atau langsung pakai Mode Demo Studio tanpa akun untuk menguji alur lengkap.
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3 text-xs">
           <div>
-            <label className="block font-medium mb-1">Email</label>
+            <label className="block font-semibold mb-1">Email</label>
             <input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded border border-border-strong bg-input px-3 py-2 text-sm"
+              className="w-full border border-ink bg-input px-3 py-2 text-sm focus:outline-none focus:border-primary"
             />
           </div>
           <div>
-            <label className="block font-medium mb-1">Password</label>
+            <label className="block font-semibold mb-1">Password</label>
             <input
               type="password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded border border-border-strong bg-input px-3 py-2 text-sm"
+              className="w-full border border-ink bg-input px-3 py-2 text-sm focus:outline-none focus:border-primary"
             />
           </div>
           {error && (
-            <div className="rounded border border-destructive/40 bg-destructive/10 p-2.5 text-destructive">
+            <div className="border border-primary bg-primary/10 p-2.5 text-primary font-semibold">
               {error}
             </div>
           )}
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"
+            className="neo-btn w-full bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground"
           >
             {busy ? "Memproses..." : "Masuk"}
           </button>
         </form>
 
-        <div className="pt-2 border-t border-border flex items-center justify-between text-xs">
-          <Link href="/daftar" className="text-primary underline font-medium">
+        <div className="pt-3 border-t border-border flex items-center justify-between text-xs">
+          <Link href="/daftar" className="text-primary underline font-semibold">
             Buat Workspace Baru
           </Link>
           <Link href="/workspace/chat" className="text-muted-foreground underline">
-            Kembali ke Mode Demo
+            Kembali ke Demo Studio
           </Link>
         </div>
       </div>
