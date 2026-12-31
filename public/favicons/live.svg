@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="#b83b2e" stroke="#161619" stroke-width="2.5"/>
+  <!-- Handle -->
+  <path d="M21 35 L24 49 L30.5 49 L27.5 37 Z" fill="#161619"/>
+  <!-- Horn body -->
+  <path d="M17 26.5 L39.5 15 L39.5 46 L17 34.5 Z" fill="#fdfaf9" stroke="#161619" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Horn inner facet -->
+  <path d="M35 18 L39.5 15 L39.5 46 L35 43 Z" fill="#e5dfd3"/>
+  <!-- Rear capsule -->
+  <rect x="11" y="24.5" width="7" height="12.5" rx="3.5" fill="#e0b458" stroke="#161619" stroke-width="2"/>
+  <!-- Sound waves -->
+  <path d="M44.5 24.5 A9.5 9.5 0 0 1 44.5 36.5" fill="none" stroke="#e0b458" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M49.5 19.5 A15.5 15.5 0 0 1 49.5 41.5" fill="none" stroke="#fdfaf9" stroke-width="3.6" stroke-linecap="round"/>
+  <!-- Live On-Air green indicator dot -->
+  <circle cx="53" cy="11" r="6.5" fill="#4ea374" stroke="#161619" stroke-width="2.2"/>
+</svg>

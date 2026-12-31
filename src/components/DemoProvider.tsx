@@ -15,6 +15,7 @@ interface DemoContextValue {
   actorRoles: MemberRole[];
   snapshot: WorkspaceSnapshot | null;
   loading: boolean;
+  error: string | null;
   setPersona: (next: DemoPersonaKey) => void;
   setSnapshot: (next: WorkspaceSnapshot) => void;
   refreshState: (targetPersona?: DemoPersonaKey | null) => Promise<void>;
@@ -37,6 +38,7 @@ export function DemoProvider({
   const [actorRoles, setActorRoles] = useState<MemberRole[]>(["MARKETER"]);
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const basePath = mode === "demo" ? "/demo" : "/workspace";
   const apiHeaders = useMemo<Record<string, string>>(() => {
@@ -50,6 +52,7 @@ export function DemoProvider({
   const refreshState = useCallback(
     async (targetPersona?: DemoPersonaKey | null) => {
       setLoading(true);
+      setError(null);
       try {
         const url =
           mode === "demo"
@@ -59,13 +62,18 @@ export function DemoProvider({
           cache: "no-store",
           headers: mode === "demo" ? { "x-showcaller-mode": "demo" } : undefined,
         });
-        if (!res.ok) return;
-        const json = await res.json();
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json?.snapshot) {
+          setError(json?.error ?? "Gagal memuat data workspace dari server.");
+          return;
+        }
         setPersonaState(json.persona);
         setIsAuthenticated(Boolean(json.isAuthenticated));
         setActorName(json.actorName);
         setActorRoles(json.actorRoles);
         setSnapshot(json.snapshot);
+      } catch {
+        setError("Tidak dapat terhubung ke server workspace. Periksa koneksi lalu coba lagi.");
       } finally {
         setLoading(false);
       }
@@ -89,6 +97,7 @@ export function DemoProvider({
   const resetDemo = useCallback(async () => {
     if (mode !== "demo") return;
     setLoading(true);
+    setError(null);
     try {
       const res = await fetch("/api/demo/state", {
         method: "POST",
@@ -98,11 +107,16 @@ export function DemoProvider({
         },
         body: JSON.stringify({ action: "reset", role: persona }),
       });
-      if (!res.ok) return;
-      const json = await res.json();
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.snapshot) {
+        setError(json?.error ?? "Gagal mereset data demo sandbox.");
+        return;
+      }
       setActorName(json.actorName);
       setActorRoles(json.actorRoles);
       setSnapshot(json.snapshot);
+    } catch {
+      setError("Gagal mereset data demo karena koneksi terputus.");
     } finally {
       setLoading(false);
     }
@@ -125,6 +139,7 @@ export function DemoProvider({
         actorRoles,
         snapshot,
         loading,
+        error,
         setPersona,
         setSnapshot,
         refreshState,

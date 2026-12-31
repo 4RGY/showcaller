@@ -1392,20 +1392,21 @@ export async function executePublishAttempt(params: {
   const existingAttempt = await prisma.publishAttempt.findUnique({ where: { idempotencyKey } });
 
   if (params.verifyUncertain && existingAttempt && existingAttempt.status === "TIDAK_PASTI") {
-    const account = item.targetAccountId
-      ? await prisma.connectedAccount.findUnique({ where: { id: item.targetAccountId } })
-      : null;
-    const mode = (account?.mode as IntegrationMode) ?? "SANDBOX";
-    const resolvedStatus: ContentStatus = mode === "LIVE" || mode === "TESTER" ? "TAYANG" : "SANDBOX";
+    const resolvedStatus: ContentStatus = "SANDBOX";
 
     await prisma.publishAttempt.update({
       where: { id: existingAttempt.id },
       data: {
+        mode: "SANDBOX",
         status: resolvedStatus,
-        platformPostId: `${item.platform}_${nanoid(6)}`,
-        platformPostUrl: mode === "SANDBOX" ? null : `https://instagram.com/p/${nanoid(8)}`,
+        platformPostId: `sandbox_${item.platform}_${nanoid(6)}`,
+        platformPostUrl: null,
         errorMessage: null,
-        rawResponseJson: JSON.stringify({ verifiedAfterTimeout: true, idempotencyKey }),
+        rawResponseJson: JSON.stringify({
+          verifiedAfterTimeout: true,
+          sandboxOnly: true,
+          idempotencyKey,
+        }),
       },
     });
     await prisma.contentItem.update({
@@ -1463,21 +1464,26 @@ export async function executePublishAttempt(params: {
     ? await prisma.connectedAccount.findUnique({ where: { id: item.targetAccountId } })
     : null;
   const mode: IntegrationMode = (account?.mode as IntegrationMode) ?? "SANDBOX";
-  let finalStatus: ContentStatus = params.simulateTimeout
-    ? "TIDAK_PASTI"
-    : mode === "LIVE" || mode === "TESTER"
-      ? "TAYANG"
-      : "SANDBOX";
+  let finalStatus: ContentStatus = params.simulateTimeout ? "TIDAK_PASTI" : "SANDBOX";
 
-  let platformPostId: string | null = params.simulateTimeout ? null : `${item.platform}_${nanoid(6)}`;
-  let platformPostUrl: string | null = params.simulateTimeout
+  let platformPostId: string | null = params.simulateTimeout
     ? null
-    : mode === "SANDBOX"
-      ? null
-      : `https://instagram.com/p/${nanoid(8)}`;
+    : `sandbox_${item.platform}_${nanoid(6)}`;
+  let platformPostUrl: string | null = null;
   let rawResponse: Record<string, unknown> = params.simulateTimeout
     ? { timeout: true }
-    : { ok: true, mode, idempotencyKey };
+    : {
+        ok: true,
+        mode: "SANDBOX",
+        sandboxOnly: true,
+        idempotencyKey,
+        ...(mode === "LIVE" || mode === "TESTER"
+          ? {
+              reason:
+                "Kredensial API platform belum dikonfigurasi; dijalankan dalam mode Sandbox lokal.",
+            }
+          : {}),
+      };
   let errorMessage: string | null = params.simulateTimeout
     ? "Timeout saat menghubungi endpoint platform."
     : null;
@@ -1526,6 +1532,7 @@ export async function executePublishAttempt(params: {
           );
           const pubJson = (await pubRes.json()) as { id?: string; error?: { message?: string } };
           if (pubRes.ok && pubJson.id) {
+            finalStatus = "TAYANG";
             platformPostId = pubJson.id;
             platformPostUrl = `https://www.instagram.com/p/${pubJson.id}/`;
             rawResponse = { ok: true, liveGraphApi: true, creationId: createJson.id, postId: pubJson.id };
@@ -1621,6 +1628,7 @@ export async function executePublishAttempt(params: {
     data: { status: finalStatus },
   });
 
+  const attemptMode: IntegrationMode = finalStatus === "TAYANG" ? mode : "SANDBOX";
   const attemptId = `pub-${nanoid(8)}`;
   await prisma.publishAttempt.create({
     data: {
@@ -1631,7 +1639,7 @@ export async function executePublishAttempt(params: {
       contentVersion: item.version,
       targetAccountId: item.targetAccountId,
       idempotencyKey,
-      mode,
+      mode: attemptMode,
       status: finalStatus,
       platformPostId,
       platformPostUrl,
@@ -1648,7 +1656,7 @@ export async function executePublishAttempt(params: {
     action: `PUBLISH_${finalStatus}`,
     entityType: "CONTENT_ITEM",
     entityId: item.id,
-    metadata: { idempotencyKey, mode, attemptId },
+    metadata: { idempotencyKey, mode: attemptMode, attemptId },
   });
 
   return { ok: true, attemptId, status: finalStatus };
@@ -2020,7 +2028,7 @@ export async function runSevenDaySimulation(params: {
     const day = baseDates[i];
     await prisma.metricSnapshot.create({
       data: {
-        id: `sim-ig-${cId}-${i}`,
+        id: `sim-ig-${wsId}-${cId}-${i}`,
         workspaceId: wsId,
         brandId: bId,
         campaignId: cId,
@@ -2036,7 +2044,7 @@ export async function runSevenDaySimulation(params: {
     });
     await prisma.metricSnapshot.create({
       data: {
-        id: `sim-tt-${cId}-${i}`,
+        id: `sim-tt-${wsId}-${cId}-${i}`,
         workspaceId: wsId,
         brandId: bId,
         campaignId: cId,
@@ -2695,27 +2703,25 @@ export async function isMemberActive(workspaceId: string, userId: string): Promi
   return Boolean(mem);
 }
 
-export async function registerUserWithWorkspace(params: {
+async function provisionUserWorkspace(params: {
   email: string;
-  password: string;
+  passwordHash: string | null;
   fullName: string;
   workspaceName: string;
   brandName: string;
 }) {
-  const normalizedEmail = params.email.trim().toLowerCase();
-  const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
-  if (existing) {
-    return { ok: false as const, statusCode: 409, error: "Email sudah terdaftar." };
-  }
-
-  const passwordHash = await bcrypt.hash(params.password, 10);
   const userId = `usr-${nanoid(8)}`;
   const workspaceId = `ws-${nanoid(8)}`;
   const brandId = `brand-${nanoid(8)}`;
   const roles: MemberRole[] = ["ADMIN", "APPROVER", "MARKETER"];
 
   await prisma.user.create({
-    data: { id: userId, email: normalizedEmail, fullName: params.fullName, passwordHash },
+    data: {
+      id: userId,
+      email: params.email,
+      fullName: params.fullName,
+      passwordHash: params.passwordHash,
+    },
   });
 
   await prisma.workspace.create({
@@ -2728,7 +2734,7 @@ export async function registerUserWithWorkspace(params: {
       workspaceId,
       userId,
       userName: params.fullName,
-      userEmail: normalizedEmail,
+      userEmail: params.email,
       rolesJson: JSON.stringify(roles),
       status: "ACTIVE",
     },
@@ -2749,11 +2755,32 @@ export async function registerUserWithWorkspace(params: {
     },
   });
 
+  const handleSlug = params.brandName.toLowerCase().replace(/[^a-z0-9]/g, "") || "brand";
   const starterAccounts = [
-    { platform: "instagram", handle: `@${params.brandName.toLowerCase().replace(/[^a-z0-9]/g, "")}`, mode: "SANDBOX", scope: "Hubungkan akun profesional atau gunakan Export Paket Konten." },
-    { platform: "threads", handle: `@${params.brandName.toLowerCase().replace(/[^a-z0-9]/g, "")}`, mode: "SANDBOX", scope: "Hubungkan akun Threads Tester atau Export." },
-    { platform: "tiktok", handle: `@${params.brandName.toLowerCase().replace(/[^a-z0-9]/g, "")}`, mode: "SANDBOX", scope: "Mode Sandbox lokal; publish publik butuh audit TikTok API." },
-    { platform: "whatsapp", handle: "+62812-0000-0000", mode: "SANDBOX", scope: "Simulasi broadcast & estimasi biaya opt-in." },
+    {
+      platform: "instagram",
+      handle: `@${handleSlug}`,
+      mode: "SANDBOX",
+      scope: "Hubungkan akun profesional atau gunakan Export Paket Konten.",
+    },
+    {
+      platform: "threads",
+      handle: `@${handleSlug}`,
+      mode: "SANDBOX",
+      scope: "Hubungkan akun Threads Tester atau Export.",
+    },
+    {
+      platform: "tiktok",
+      handle: `@${handleSlug}`,
+      mode: "SANDBOX",
+      scope: "Mode Sandbox lokal; publish publik butuh audit TikTok API.",
+    },
+    {
+      platform: "whatsapp",
+      handle: "+62812-0000-0000",
+      mode: "SANDBOX",
+      scope: "Simulasi broadcast & estimasi biaya opt-in.",
+    },
   ];
 
   for (const acc of starterAccounts) {
@@ -2786,7 +2813,13 @@ export async function registerUserWithWorkspace(params: {
 
   const convId = `conv-${nanoid(8)}`;
   await prisma.conversation.create({
-    data: { id: convId, workspaceId, brandId, campaignId, title: `Campaign Pertama ${params.brandName}` },
+    data: {
+      id: convId,
+      workspaceId,
+      brandId,
+      campaignId,
+      title: `Campaign Pertama ${params.brandName}`,
+    },
   });
 
   await prisma.message.create({
@@ -2803,17 +2836,132 @@ export async function registerUserWithWorkspace(params: {
     },
   });
 
+  return { id: userId, email: params.email, fullName: params.fullName, workspaceId, brandId, roles };
+}
+
+export async function registerUserWithWorkspace(params: {
+  email: string;
+  password: string;
+  fullName: string;
+  workspaceName: string;
+  brandName: string;
+}) {
+  const normalizedEmail = params.email.trim().toLowerCase();
+  const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+  if (existing) {
+    return { ok: false as const, statusCode: 409, error: "Email sudah terdaftar." };
+  }
+
+  const passwordHash = await bcrypt.hash(params.password, 10);
+  const user = await provisionUserWorkspace({
+    email: normalizedEmail,
+    passwordHash,
+    fullName: params.fullName,
+    workspaceName: params.workspaceName,
+    brandName: params.brandName,
+  });
+
   return {
     ok: true as const,
-    user: { id: userId, email: normalizedEmail, fullName: params.fullName, workspaceId, brandId, roles },
+    user,
+  };
+}
+
+export async function findOrCreateGoogleUser(params: {
+  email: string;
+  fullName: string;
+}) {
+  const normalizedEmail = params.email.trim().toLowerCase();
+  const displayName = params.fullName.trim() || normalizedEmail.split("@")[0] || "Pengguna";
+
+  const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+  if (existing) {
+    const membership = await prisma.membership.findFirst({
+      where: { userId: existing.id, status: "ACTIVE" },
+    });
+    if (!membership) {
+      return {
+        ok: false as const,
+        code: "account_revoked",
+        error: "Akses workspace Anda telah dicabut atau belum aktif.",
+      };
+    }
+
+    const brand = await prisma.brand.findFirst({
+      where: { workspaceId: membership.workspaceId },
+    });
+    if (!brand) {
+      return {
+        ok: false as const,
+        code: "oauth_failed",
+        error: "Brand workspace tidak ditemukan.",
+      };
+    }
+
+    const roles = parseJson<MemberRole[]>(membership.rolesJson, ["MARKETER"]);
+    await recordAuditLog({
+      workspaceId: membership.workspaceId,
+      brandId: brand.id,
+      actorName: existing.fullName,
+      actorRole: roles[0] ?? "ADMIN",
+      action: "USER_LOGIN_GOOGLE",
+      entityType: "USER",
+      entityId: existing.id,
+      metadata: { email: normalizedEmail },
+    });
+
+    return {
+      ok: true as const,
+      isNewUser: false,
+      user: {
+        id: existing.id,
+        email: existing.email,
+        fullName: existing.fullName,
+        workspaceId: membership.workspaceId,
+        brandId: brand.id,
+        roles,
+      },
+    };
+  }
+
+  const baseName = displayName.split(/\s+/)[0] || "Tim";
+  const user = await provisionUserWorkspace({
+    email: normalizedEmail,
+    passwordHash: null,
+    fullName: displayName,
+    workspaceName: `${baseName} Studio`,
+    brandName: `${baseName} Brand`,
+  });
+
+  await recordAuditLog({
+    workspaceId: user.workspaceId,
+    brandId: user.brandId,
+    actorName: user.fullName,
+    actorRole: user.roles[0] ?? "ADMIN",
+    action: "USER_REGISTERED_GOOGLE",
+    entityType: "USER",
+    entityId: user.id,
+    metadata: { email: normalizedEmail },
+  });
+
+  return {
+    ok: true as const,
+    isNewUser: true,
+    user,
   };
 }
 
 export async function authenticateUser(email: string, password: string) {
   const normalized = email.trim().toLowerCase();
   const user = await prisma.user.findUnique({ where: { email: normalized } });
-  if (!user || !user.passwordHash) {
+  if (!user) {
     return { ok: false as const, error: "Email atau password salah." };
+  }
+  if (!user.passwordHash) {
+    return {
+      ok: false as const,
+      error: "Akun ini terdaftar lewat Google. Silakan masuk dengan tombol Google.",
+    };
   }
   const match = await bcrypt.compare(password, user.passwordHash);
   if (!match) {

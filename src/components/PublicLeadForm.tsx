@@ -47,50 +47,63 @@ function LeadFormInner({
       setContact("");
       setConsent(false);
       setStatusMsg({ ok: true, text: json.message });
+    } catch {
+      setStatusMsg({ ok: false, text: "Gagal menghubungi server saat mengirim formulir." });
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+    <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
       <div>
-        <label className="block font-medium mb-1">Nama Lengkap</label>
+        <label htmlFor="lead-name" className="block font-medium text-foreground mb-1">
+          Nama Lengkap
+        </label>
         <input
+          id="lead-name"
           type="text"
           required
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Contoh: Dika Pratama"
-          className="w-full rounded border border-border-strong bg-input px-3 py-2 text-sm"
+          placeholder="Nama lengkap Anda"
+          className="w-full min-h-[44px] rounded-[2px] border border-border-strong bg-input px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
         />
       </div>
       <div>
-        <label className="block font-medium mb-1">Nomor WhatsApp / Email</label>
+        <label htmlFor="lead-contact" className="block font-medium text-foreground mb-1">
+          Nomor WhatsApp / Email
+        </label>
         <input
+          id="lead-contact"
           type="text"
           required
           value={contact}
           onChange={(e) => setContact(e.target.value)}
-          placeholder="Contoh: 0812xxxx8899"
-          className="w-full rounded border border-border-strong bg-input px-3 py-2 text-sm"
+          placeholder="Nomor WhatsApp atau email aktif"
+          className="w-full min-h-[44px] rounded-[2px] border border-border-strong bg-input px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
         />
       </div>
-      <label className="flex items-start gap-2 text-xs text-muted-foreground cursor-pointer">
+      <label
+        htmlFor="lead-consent"
+        className="flex items-start gap-2.5 text-xs text-muted-foreground cursor-pointer py-1"
+      >
         <input
+          id="lead-consent"
           type="checkbox"
           checked={consent}
           onChange={(e) => setConsent(e.target.checked)}
-          className="mt-0.5"
+          className="mt-0.5 h-4 w-4 accent-primary"
         />
-        <span>
+        <span className="leading-relaxed">
           Saya setuju data kontak saya digunakan untuk pengiriman voucher promo ini dan dapat dihapus atas permintaan.
         </span>
       </label>
 
       {statusMsg && (
         <div
-          className={`rounded border p-2.5 text-xs ${
+          role="status"
+          className={`rounded-[2px] border p-3 text-xs font-medium ${
             statusMsg.ok
               ? "border-success/40 bg-success/10 text-success"
               : "border-destructive/40 bg-destructive/10 text-destructive"
@@ -103,7 +116,7 @@ function LeadFormInner({
       <button
         type="submit"
         disabled={submitting}
-        className="w-full rounded bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
+        className="neo-btn w-full min-h-[44px] bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
       >
         {submitting ? "Mengirim..." : "Klaim Voucher Sekarang"}
       </button>

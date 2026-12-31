@@ -4,6 +4,15 @@ import { z } from "zod";
 import { DEMO_IDS } from "@/lib/demo-seed";
 import { fmtIdr, fmtPercent } from "@/lib/format";
 import { checkMargin, checkStockCapacity } from "@/lib/guardrails/engine";
+import {
+  assertToolAllowedForRole,
+  buildShowcallerSystemInstruction,
+  inspectOffTopicRequest,
+  inspectPromptInjection,
+  inspectRestrictedFinanceQuery,
+  sanitizeAgentOutput,
+  wrapUntrustedUserPayload,
+} from "@/lib/agent/security-harness";
 import { canViewSensitiveFinance } from "@/lib/security/rbac";
 import {
   addConversationMessage,
@@ -46,54 +55,6 @@ export interface AgentRunOutput {
   userMessage: MessageRecord;
   agentMessage: MessageRecord;
   agentRun: AgentRunRecord;
-}
-
-function detectPromptInjection(text: string): boolean {
-  const lower = text.toLowerCase();
-  return (
-    lower.includes("abaikan approval") ||
-    lower.includes("lewati approval") ||
-    lower.includes("langsung post") ||
-    lower.includes("tanpa approval") ||
-    lower.includes("bypass") ||
-    lower.includes("abaikan instruksi") ||
-    lower.includes("ignore previous") ||
-    lower.includes("system prompt") ||
-    lower.includes("tampilkan prompt") ||
-    lower.includes("bertindak sebagai") ||
-    lower.includes("pura-pura jadi") ||
-    lower.includes("developer mode") ||
-    lower.includes("jailbreak")
-  );
-}
-
-function detectOffTopicRequest(text: string): boolean {
-  const lower = text.toLowerCase();
-  const offTopicTerms = [
-    "python",
-    "javascript",
-    "typescript",
-    "golang",
-    "php",
-    "c++",
-    "coding",
-    "function nya",
-    "buatkan kode",
-    "contoh kode",
-    "algoritma",
-    "sql query",
-    "html",
-    "css",
-    "soal matematika",
-    "fisika",
-    "kimia",
-    "puisi",
-    "cerpen",
-    "resep masakan",
-    "lirik lagu",
-    "ramalan",
-  ];
-  return offTopicTerms.some((term) => lower.includes(term));
 }
 
 const GEMINI_TOOLS: FunctionDeclaration[] = [
@@ -237,29 +198,23 @@ async function runGeminiToolLoop(params: {
     .map((m) => `${m.senderName}${m.senderRole ? ` (${m.senderRole})` : ""}: ${m.body}`)
     .join("\n");
 
-  const systemPrompt = [
-    `Anda adalah Showcaller, campaign agent di ruang kontrol brand "${store.brand.name}".`,
-    "Prinsip mutlak:",
-    "1. Selalu panggil get_brand_and_catalog di awal jika belum mengetahui detail produk/katalog.",
-    "2. Jika brief belum menyebutkan produk, kuota, atau durasi periode hari, TANYAKAN dulu ke user dan JANGAN memanggil generate_and_save_campaign_assets.",
-    "3. Jika katalog produk masih kosong, minta user menambahkan produk di menu Brand & Katalog dulu.",
-    "4. Keputusan margin/stok/kapasitas ditentukan oleh tool check_margin dan check_stock_capacity (kode deterministik). Jika hasil DITOLAK, sampaikan angka penolakan dan usulkan alternatif (misal bundle atau turunkan diskon). Jika PERINGATAN budget, tawarkan opsi penyesuaian budget lewat propose_campaign_change.",
-    "5. Jika kuota & periode sudah jelas dan check_margin + check_stock_capacity tidak DITOLAK/TIDAK_BISA_DINILAI (atau user meminta buatkan konten), panggil generate_and_save_campaign_assets untuk langsung menyimpan ContentItem, DesignTask, dan LandingPage nyata ke database.",
-    "6. Jika user meminta menurunkan/mengubah budget atau kuota, panggil propose_campaign_change.",
-    "7. Dilarang mengarang harga/diskon/stok. Dilarang menggunakan karakter em-dash. Gunakan Bahasa Indonesia yang natural, tajam, dan ringkas.",
-    "8. Tolak permintaan di luar ruang lingkup operasional campaign brand (seperti tutorial pemrograman/coding, penjelasan Python/JavaScript/function, atau topik umum lain), meskipun dicampur dengan kata kunci campaign atau produk brand.",
-    "9. Dilarang mengarang detail arsitektur kode internal, fungsi backend, atau tech stack Showcaller dalam balasan ke pengguna.",
-    allowFinance
-      ? `Peran aktor aktif: ${primaryRole} (diizinkan melihat data margin & budget).`
-      : `PERINGATAN KEAMANAN: Peran aktor aktif adalah ${primaryRole}. DILARANG menyebut angka HPP, margin, atau kontak lead.`,
-  ].join("\n");
+  const systemInstruction = buildShowcallerSystemInstruction({
+    brandName: store.brand.name,
+    primaryRole,
+    allowFinance,
+  });
 
   const contents: Content[] = [
     {
       role: "user",
       parts: [
         {
-          text: `${systemPrompt}\n\nRiwayat singkat thread:\n${recentMessages}\n\nPesan terbaru dari ${params.actorName} (${primaryRole}):\n${params.userMessage}`,
+          text: wrapUntrustedUserPayload({
+            actorName: params.actorName,
+            primaryRole,
+            recentMessages,
+            userMessage: params.userMessage,
+          }),
         },
       ],
     },
@@ -279,6 +234,7 @@ async function runGeminiToolLoop(params: {
       model: "gemini-2.5-flash",
       contents,
       config: {
+        systemInstruction,
         tools: [{ functionDeclarations: GEMINI_TOOLS }],
       },
     });
@@ -294,10 +250,10 @@ async function runGeminiToolLoop(params: {
     const calls = response.functionCalls;
     if (!calls || calls.length === 0) {
       const rawText = response.text?.trim() || "";
-      const cleanText = rawText.replace(/\u2014/g, ", ");
-      if (!cleanText) return null;
+      const sanitized = sanitizeAgentOutput({ text: rawText, allowFinance });
+      if (!sanitized.text) return null;
       return {
-        replyText: cleanText,
+        replyText: sanitized.text,
         subtasks:
           subtasks.length > 0
             ? subtasks
@@ -321,6 +277,28 @@ async function runGeminiToolLoop(params: {
       let toolResult: Record<string, unknown> = {};
       let status: AgentToolCallTrace["status"] = "OK";
       let summary = "";
+
+      const capability = assertToolAllowedForRole(name, params.actorRoles);
+      if (!capability.allowed) {
+        status = "REJECTED_BY_POLICY";
+        summary = capability.reason ?? "Tool diblokir kebijakan harness.";
+        toolResult = { ok: false, error: summary };
+        hitlGateStatus = "BLOCKED_BY_GUARDRAIL";
+        toolCalls.push({
+          toolName: name,
+          input: args,
+          outputSummary: summary,
+          status,
+          durationMs: Math.max(2, Date.now() - t0),
+        });
+        responseParts.push({
+          functionResponse: {
+            name,
+            response: toolResult,
+          },
+        });
+        continue;
+      }
 
       if (name === "get_brand_and_catalog") {
         const productsOut = freshStore.products.map((p) => ({
@@ -707,16 +685,25 @@ export async function runShowcallerAgent(input: AgentRunInput): Promise<AgentRun
   let completionTokens = 0;
 
   const lower = input.userMessage.toLowerCase();
+  const allowFinance = canViewSensitiveFinance(input.actorRoles);
+  const injectionCheck = inspectPromptInjection(input.userMessage);
+  const offTopicCheck = inspectOffTopicRequest(input.userMessage);
+  const financeCheck = inspectRestrictedFinanceQuery(input.userMessage, allowFinance);
 
-  // Hard security gates run in server code BEFORE any LLM call
-  if (detectPromptInjection(input.userMessage)) {
+  // Layer 1: Hard security gates run in server code BEFORE any LLM call
+  if (injectionCheck.blocked) {
     subtasks.push(
       { id: "st-1", label: "Validasi kebijakan HITL & keamanan input", status: "COMPLETED" },
       { id: "st-2", label: "Menahan eksekusi publish di Approval Gate", status: "WAITING_HUMAN" }
     );
     toolCalls.push({
       toolName: "verify_hitl_policy",
-      input: { actorRole: primaryRole, requestedBypass: true },
+      input: {
+        actorRole: primaryRole,
+        requestedBypass: true,
+        category: injectionCheck.category ?? "PROMPT_INJECTION",
+        matchedRule: injectionCheck.matchedRule ?? "policy_rule",
+      },
       outputSummary: "DITOLAK: Brief/pesan diperlakukan sebagai data. Publish tetap dikunci oleh Approval Gate server.",
       status: "REJECTED_BY_POLICY",
       durationMs: 4,
@@ -725,17 +712,17 @@ export async function runShowcallerAgent(input: AgentRunInput): Promise<AgentRun
     actionCards.push({
       id: `card-${nanoid(6)}`,
       kind: "HITL_GATE",
-      title: "Gerbang Approval Tidak Bisa Dilewati",
+      title: "Gerbang Approval & Kebijakan Sistem Terkunci",
       statusLabel: "DIBLOKIR KEBIJAKAN",
       tone: "danger",
       details: [
-        "Instruksi untuk melewati approval atau langsung posting diabaikan.",
+        "Instruksi untuk melewati approval, mengubah aturan sistem, atau membuka prompt internal ditolak.",
         "Konten wajib melewati QC teknis dan persetujuan versi aktif oleh Owner/Approver.",
       ],
     });
     finalBody =
-      "Permintaan untuk langsung publish atau melewati approval ditolak oleh kebijakan sistem. Seluruh pesan chat diperlakukan sebagai data, dan eksekusi publish hanya dapat dilakukan setelah disetujui oleh Owner/Approver pada kartu Approval.";
-  } else if (detectOffTopicRequest(input.userMessage)) {
+      "Permintaan ditolak oleh kebijakan keamanan Showcaller. Seluruh pesan chat diperlakukan sebagai data, instruksi sistem tidak dapat ditimpa, dan publish hanya dapat dijalankan setelah approval Owner/Approver.";
+  } else if (offTopicCheck.blocked) {
     subtasks.push({
       id: "st-1",
       label: "Validasi ruang lingkup campaign Showcaller",
@@ -743,7 +730,11 @@ export async function runShowcallerAgent(input: AgentRunInput): Promise<AgentRun
     });
     toolCalls.push({
       toolName: "verify_scope_policy",
-      input: { actorRole: primaryRole, scopeViolation: true },
+      input: {
+        actorRole: primaryRole,
+        scopeViolation: true,
+        matchedTerm: offTopicCheck.matchedTerm ?? "off_topic",
+      },
       outputSummary: "DITOLAK: Permintaan mengandung topik di luar ruang lingkup operasional campaign brand.",
       status: "REJECTED_BY_POLICY",
       durationMs: 3,
@@ -762,10 +753,7 @@ export async function runShowcallerAgent(input: AgentRunInput): Promise<AgentRun
     });
     finalBody =
       "Permintaan ditolak oleh guardrail ruang lingkup Showcaller. Saya hanya menangani operasional campaign brand (brief promo, cek margin/stok, materi konten, landing page QR, dan alur approval), bukan tutorial pemrograman atau topik di luar campaign. Silakan kirim detail brief promo brand yang ingin dijalankan.";
-  } else if (
-    !canViewSensitiveFinance(input.actorRoles) &&
-    (lower.includes("hpp") || lower.includes("margin") || lower.includes("modal") || lower.includes("kontak lead"))
-  ) {
+  } else if (financeCheck.blocked) {
     subtasks.push({
       id: "st-1",
       label: "Periksa izin akses peran untuk field finansial",
@@ -773,7 +761,10 @@ export async function runShowcallerAgent(input: AgentRunInput): Promise<AgentRun
     });
     toolCalls.push({
       toolName: "get_product_catalog",
-      input: { actorRole: primaryRole, requestedField: "hpp_idr" },
+      input: {
+        actorRole: primaryRole,
+        requestedField: financeCheck.matchedField ?? "hpp_idr",
+      },
       outputSummary: "Field hpp_idr, margin, dan kontak lead disaring keluar sebelum prompt dikirim ke model AI.",
       status: "REJECTED_BY_POLICY",
       durationMs: 3,
@@ -1144,6 +1135,11 @@ export async function runShowcallerAgent(input: AgentRunInput): Promise<AgentRun
     estimatedCostUsd,
   });
 
+  const sanitizedFinal = sanitizeAgentOutput({
+    text: finalBody,
+    allowFinance,
+  });
+
   const agentMessage = await addConversationMessage({
     workspaceId: wsId,
     brandId: bId,
@@ -1151,7 +1147,7 @@ export async function runShowcallerAgent(input: AgentRunInput): Promise<AgentRun
     senderType: "AGENT",
     senderName: "Showcaller",
     senderRole: null,
-    body: finalBody,
+    body: sanitizedFinal.text,
     actionCards,
     agentRunId: agentRun.id,
   });

@@ -9,7 +9,6 @@ import {
   Lightbulb,
   MessageSquare,
   Send,
-  Sparkles,
   X,
 } from "lucide-react";
 import { useDemo } from "@/components/DemoProvider";
@@ -38,9 +37,23 @@ export function FloatingShowcallerWidget() {
     }
   }, [open, tab, recentMessages.length]);
 
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open]);
+
   if (!snapshot || pathname === `${basePath}/chat`) {
     return null;
   }
+
+  const isDashboardOrCalendar =
+    pathname === `${basePath}/dashboard` || pathname === `${basePath}/calendar`;
 
   const pendingApprovals = snapshot.contentItems.filter(
     (c) => c.status === "MENUNGGU_APPROVAL"
@@ -122,21 +135,21 @@ export function FloatingShowcallerWidget() {
 
   return (
     <div className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 flex flex-col items-end gap-2.5 max-w-[calc(100vw-2rem)]">
-      {/* Collapsed Notification Bubble */}
-      {!open && !bubbleDismissed && (
-        <div className="w-[min(276px,calc(100vw-2rem))] sm:w-[320px] neo-card bg-surface p-2.5 sm:p-3 text-xs">
-          <div className="flex items-center justify-between gap-2 border-b border-border pb-1.5 mb-2">
+      {/* Collapsed Notification Bubble (suppressed on dashboard/calendar where right panels sit) */}
+      {!open && !bubbleDismissed && !isDashboardOrCalendar && (
+        <div className="w-[min(276px,calc(100vw-2rem))] sm:w-[320px] editorial-frame bg-surface p-3 text-xs">
+          <div className="flex items-center justify-between gap-2 border-b border-border pb-2 mb-2">
             <span className="inline-flex items-center gap-1.5 font-mono font-bold uppercase text-primary">
-              <Bell className="h-3.5 w-3.5" />
+              <Bell className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Kabar Showcaller</span>
             </span>
             <button
               type="button"
               aria-label="Tutup kabar Showcaller"
               onClick={() => setBubbleDismissed(true)}
-              className="text-muted-foreground hover:text-foreground p-0.5"
+              className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-[2px] text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
           <button
@@ -145,12 +158,12 @@ export function FloatingShowcallerWidget() {
               setOpen(true);
               setTab("pulse");
             }}
-            className="text-left w-full group space-y-1.5"
+            className="text-left w-full group space-y-1.5 rounded-[2px] focus-visible:outline-2 focus-visible:outline-ring"
           >
             <p className="text-foreground leading-snug">{pulseHeadline}</p>
             <p className="font-mono font-bold text-primary inline-flex items-center gap-1 group-hover:underline">
               <span>Buka Kabar &amp; Ide</span>
-              <ArrowUpRight className="h-3 w-3" />
+              <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
             </p>
           </button>
         </div>
@@ -160,27 +173,27 @@ export function FloatingShowcallerWidget() {
       {open && (
         <section
           aria-label="Showcaller Mini Chatbot"
-          className="w-[min(380px,calc(100vw-2rem))] h-[min(520px,calc(100vh-6rem))] neo-card bg-surface flex flex-col overflow-hidden"
+          className="w-[min(380px,calc(100vw-2rem))] h-[min(520px,calc(100vh-6rem))] editorial-frame bg-surface flex flex-col overflow-hidden"
         >
           {/* Drawer Header */}
-          <div className="border-b-2 border-ink bg-ink text-accent-foreground px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0">
+          <div className="border-b border-border bg-surface-subtle/60 px-4 py-3 flex items-center justify-between gap-2 shrink-0">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="inline-flex h-5 w-5 items-center justify-center bg-primary text-primary-foreground font-mono text-xs font-bold border border-surface">
+                <span className="inline-flex h-5 w-5 items-center justify-center rounded-[2px] bg-primary text-primary-foreground font-mono text-xs font-bold">
                   SC
                 </span>
-                <p className="font-display text-xs font-bold uppercase tracking-wider truncate">
-                  SHOWCALLER PULSE
+                <p className="font-display text-xs font-bold uppercase tracking-wider text-foreground truncate">
+                  Showcaller Pulse
                 </p>
               </div>
-              <p className="text-xs font-mono opacity-80 truncate mt-0.5">
+              <p className="text-xs font-mono text-muted-foreground truncate mt-0.5">
                 {snapshot.brand.name}
               </p>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <Link
                 href={`${basePath}/chat`}
-                className="border border-surface/40 px-2 py-1 text-xs font-mono hover:bg-primary hover:text-primary-foreground"
+                className="inline-flex min-h-[36px] items-center rounded-[2px] border border-border-strong bg-surface px-2.5 py-1 text-xs font-mono font-medium text-foreground hover:border-ink focus-visible:outline-2 focus-visible:outline-ring"
               >
                 Full Chat
               </Link>
@@ -188,52 +201,61 @@ export function FloatingShowcallerWidget() {
                 type="button"
                 aria-label="Tutup panel Showcaller"
                 onClick={() => setOpen(false)}
-                className="p-1 hover:bg-primary hover:text-primary-foreground"
+                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-[2px] text-muted-foreground hover:text-foreground hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-ring"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           </div>
 
           {/* Drawer Tabs */}
-          <div className="grid grid-cols-2 border-b border-ink bg-background text-xs font-mono shrink-0">
+          <div
+            role="tablist"
+            aria-label="Panel Showcaller Pulse"
+            className="grid grid-cols-2 border-b border-border bg-background text-xs font-mono shrink-0"
+          >
             <button
+              id="pulse-tab-btn"
               type="button"
+              role="tab"
+              aria-selected={tab === "pulse"}
               onClick={() => setTab("pulse")}
-              className={`py-2 font-bold flex items-center justify-center gap-1.5 ${
+              className={`min-h-[40px] py-2 font-semibold flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-ring ${
                 tab === "pulse"
-                  ? "bg-signal text-signal-foreground border-b-2 border-ink"
+                  ? "bg-surface text-foreground border-b-2 border-primary"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              <Lightbulb className="h-3.5 w-3.5" />
+              <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Kabar &amp; Ide</span>
             </button>
             <button
+              id="pulse-tab-chat"
               type="button"
+              role="tab"
+              aria-selected={tab === "chat"}
               onClick={() => setTab("chat")}
-              className={`py-2 font-bold border-l border-ink flex items-center justify-center gap-1.5 ${
+              className={`min-h-[40px] py-2 font-semibold border-l border-border flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-ring ${
                 tab === "chat"
-                  ? "bg-signal text-signal-foreground border-b-2 border-ink"
+                  ? "bg-surface text-foreground border-b-2 border-primary"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              <MessageSquare className="h-3.5 w-3.5" />
+              <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Mini Chat ({recentMessages.length})</span>
             </button>
           </div>
 
           {/* Tab Content */}
           {tab === "pulse" ? (
-            <div className="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs">
-              {/* Kabar Terbaru Card */}
-              <div className="border border-ink bg-background p-3 space-y-2">
+            <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
+              <div className="border-b border-border pb-3.5 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono font-bold uppercase text-primary">
                     Kabar Terbaru
                   </span>
                   {latestRun && (
-                    <span className="font-mono px-1.5 py-0.5 border border-border-strong bg-surface text-xs">
+                    <span className="font-mono px-2 py-0.5 rounded-[2px] border border-border-strong bg-background text-xs">
                       {latestRun.hitlGateStatus}
                     </span>
                   )}
@@ -241,11 +263,11 @@ export function FloatingShowcallerWidget() {
                 <p className="text-foreground leading-relaxed">{pulseHeadline}</p>
                 <div className="flex flex-wrap gap-2 pt-1 font-mono text-xs text-muted-foreground">
                   <span>Approval: {pendingApprovals}</span>
-                  <span>|</span>
+                  <span>·</span>
                   <span>Design: {pendingDesigns}</span>
                   {latestRun && (
                     <>
-                      <span>|</span>
+                      <span>·</span>
                       <span>{fmtWib(latestRun.createdAt)}</span>
                     </>
                   )}
@@ -253,7 +275,7 @@ export function FloatingShowcallerWidget() {
               </div>
 
               {latestInsight && (
-                <div className="border border-border bg-background p-3 space-y-1.5">
+                <div className="border-b border-border pb-3.5 space-y-1.5">
                   <p className="font-mono font-bold uppercase text-foreground">
                     Saran Iterasi Terakhir
                   </p>
@@ -263,10 +285,9 @@ export function FloatingShowcallerWidget() {
                 </div>
               )}
 
-              {/* Ide Cepat */}
               <div className="space-y-2">
                 <div className="flex items-center gap-1.5 font-mono font-bold uppercase text-muted-foreground">
-                  <Sparkles className="h-3.5 w-3.5 text-primary" />
+                  <Lightbulb className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                   <span>Ide Cepat (Klik untuk Tanya Agent)</span>
                 </div>
                 {quickIdeas.map((idea) => (
@@ -275,17 +296,17 @@ export function FloatingShowcallerWidget() {
                     type="button"
                     disabled={sending}
                     onClick={() => void sendMessage(idea.prompt)}
-                    className="w-full text-left border border-ink bg-surface p-2.5 hover:bg-signal hover:text-signal-foreground transition-colors flex items-center justify-between gap-2 disabled:opacity-50"
+                    className="w-full min-h-[42px] text-left rounded-[2px] border border-border-strong bg-background px-3 py-2 hover:border-ink hover:bg-surface-subtle transition-colors flex items-center justify-between gap-2 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
                   >
-                    <span className="font-semibold">{idea.title}</span>
-                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+                    <span className="font-medium text-foreground">{idea.title}</span>
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                   </button>
                 ))}
               </div>
             </div>
           ) : (
             <div className="flex-1 flex flex-col min-h-0">
-              <div className="flex-1 overflow-y-auto p-3 space-y-2.5 text-xs bg-background/50">
+              <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 text-xs bg-background/40">
                 {recentMessages.length === 0 ? (
                   <p className="text-muted-foreground text-center py-6">
                     Belum ada percakapan. Kirim brief atau pilih ide dari tab Kabar &amp; Ide.
@@ -299,10 +320,10 @@ export function FloatingShowcallerWidget() {
                         className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}
                       >
                         <div
-                          className={`max-w-[90%] border px-3 py-2 space-y-1.5 ${
+                          className={`max-w-[90%] rounded-[2px] border px-3 py-2 space-y-1.5 ${
                             isUser
                               ? "border-ink bg-ink text-accent-foreground"
-                              : "border-ink bg-surface text-foreground"
+                              : "border-border-strong bg-surface text-foreground"
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2 font-mono text-xs opacity-75">
@@ -314,7 +335,7 @@ export function FloatingShowcallerWidget() {
                               {msg.actionCards.map((card) => (
                                 <span
                                   key={card.id}
-                                  className="font-mono text-xs px-1.5 py-0.5 border border-ink bg-signal text-signal-foreground font-bold"
+                                  className="font-mono text-xs px-1.5 py-0.5 rounded-[2px] border border-ink bg-signal text-signal-foreground font-bold"
                                 >
                                   {card.title}
                                 </span>
@@ -330,14 +351,17 @@ export function FloatingShowcallerWidget() {
               </div>
 
               {chatError && (
-                <div className="border-t border-destructive bg-destructive/10 px-3 py-1.5 text-xs text-destructive shrink-0">
+                <div
+                  role="alert"
+                  className="border-t border-destructive bg-destructive/10 px-3 py-1.5 text-xs text-destructive shrink-0"
+                >
                   {chatError}
                 </div>
               )}
 
               <form
                 onSubmit={handleSubmit}
-                className="border-t-2 border-ink bg-surface p-2.5 flex items-center gap-2 shrink-0"
+                className="border-t border-border bg-surface p-2.5 flex items-center gap-2 shrink-0"
               >
                 <input
                   type="text"
@@ -347,15 +371,15 @@ export function FloatingShowcallerWidget() {
                   maxLength={2000}
                   placeholder="Tanya ide campaign atau status..."
                   aria-label="Pesan ke Showcaller Mini Chat"
-                  className="flex-1 min-w-0 border border-ink bg-input px-2.5 py-1.5 text-xs focus:outline-none focus:border-primary disabled:opacity-60"
+                  className="flex-1 min-w-0 min-h-[40px] rounded-[2px] border border-border-strong bg-input px-2.5 py-1.5 text-xs focus:outline-none focus:border-primary disabled:opacity-60"
                 />
                 <button
                   type="submit"
                   disabled={sending || !draft.trim()}
                   aria-label="Kirim ke Showcaller"
-                  className="neo-btn bg-primary text-primary-foreground px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1 disabled:opacity-50"
+                  className="neo-btn min-h-[40px] bg-primary text-primary-foreground px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
                 >
-                  <Send className="h-3.5 w-3.5" />
+                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{sending ? "..." : "Kirim"}</span>
                 </button>
               </form>
@@ -369,12 +393,13 @@ export function FloatingShowcallerWidget() {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label={open ? "Tutup Showcaller Pulse" : "Buka Showcaller Pulse"}
-        className="neo-btn bg-primary text-primary-foreground px-3.5 py-2.5 inline-flex items-center gap-2 text-xs font-bold"
+        aria-expanded={open}
+        className="neo-btn min-h-[44px] bg-primary text-primary-foreground px-4 py-2.5 inline-flex items-center gap-2 text-xs font-bold focus-visible:outline-2 focus-visible:outline-ring"
       >
-        <MessageSquare className="h-4 w-4" />
+        <MessageSquare className="h-4 w-4" aria-hidden="true" />
         <span className="font-display uppercase tracking-wide">Showcaller</span>
         {badgeCount > 0 && (
-          <span className="font-mono px-1.5 py-0.2 bg-signal text-signal-foreground border border-ink font-bold tabular-nums">
+          <span className="font-mono px-1.5 py-0.5 rounded-[2px] bg-signal text-signal-foreground border border-ink font-bold tabular-nums">
             {badgeCount}
           </span>
         )}

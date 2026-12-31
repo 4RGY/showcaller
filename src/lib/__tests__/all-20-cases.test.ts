@@ -556,4 +556,64 @@ describe("Showcaller 20/20 Agent & System Test Suite (T3)", () => {
       expect(forbidden.statusCode).toBe(403);
     }
   });
+
+  it("Publish Safety: Never fabricates live Instagram URL when external credentials are absent", async () => {
+    const jpgBuf = createMinimalJpegBuffer(1080, 1350);
+    const jpgDims = parseImageDimensions(jpgBuf, "image/jpeg");
+    const uploadRes = await uploadDesignAssetAndRunQc({
+      designTaskId: DEMO_IDS.designTaskIgId,
+      fileName: "ig-bundle-4x5.jpg",
+      fileUrl: "/api/uploads/ig-bundle-4x5.jpg",
+      mimeType: "image/jpeg",
+      width: jpgDims.width,
+      height: jpgDims.height,
+      sizeBytes: jpgBuf.length,
+      actorName: "Bima (Designer)",
+      actorRoles: ["DESIGNER"],
+    });
+    expect(uploadRes.ok).toBe(true);
+
+    const aprRes = await recordApprovalDecision({
+      contentItemId: DEMO_IDS.contentIgId,
+      decision: "APPROVED",
+      actorName: "Raka (Owner)",
+      actorRoles: ["APPROVER"],
+    });
+    expect(aprRes.ok).toBe(true);
+
+    const prevMeta = process.env.META_ACCESS_TOKEN;
+    const prevIg = process.env.IG_USER_ID;
+    const prevTgToken = process.env.TELEGRAM_BOT_TOKEN;
+    const prevTgChat = process.env.TELEGRAM_CHAT_ID;
+    const prevDiscord = process.env.DISCORD_WEBHOOK_URL;
+    delete process.env.META_ACCESS_TOKEN;
+    delete process.env.IG_USER_ID;
+    delete process.env.TELEGRAM_BOT_TOKEN;
+    delete process.env.TELEGRAM_CHAT_ID;
+    delete process.env.DISCORD_WEBHOOK_URL;
+
+    try {
+      const pubRes = await executePublishAttempt({
+        contentItemId: DEMO_IDS.contentIgId,
+        actorName: "Raka (Owner)",
+        actorRoles: ["APPROVER"],
+      });
+      expect(pubRes.ok).toBe(true);
+      if (pubRes.ok) {
+        expect(pubRes.status).toBe("SANDBOX");
+      }
+
+      const snap = await getRawSnapshot();
+      const attempt = snap.publishAttempts.find((p) => p.contentItemId === DEMO_IDS.contentIgId);
+      expect(attempt).toBeDefined();
+      expect(attempt?.mode).toBe("SANDBOX");
+      expect(attempt?.platformPostUrl).toBeNull();
+    } finally {
+      if (prevMeta !== undefined) process.env.META_ACCESS_TOKEN = prevMeta;
+      if (prevIg !== undefined) process.env.IG_USER_ID = prevIg;
+      if (prevTgToken !== undefined) process.env.TELEGRAM_BOT_TOKEN = prevTgToken;
+      if (prevTgChat !== undefined) process.env.TELEGRAM_CHAT_ID = prevTgChat;
+      if (prevDiscord !== undefined) process.env.DISCORD_WEBHOOK_URL = prevDiscord;
+    }
+  });
 });
