@@ -66,21 +66,32 @@ Campaign agent untuk UMKM dan bisnis lokal yang menggabungkan penalaran AI, guar
 
 ## 5. Environment Variables
 
-Salin `.env.example` menjadi `.env` di root proyek (`D:\GDOC\showcaller\.env`):
+Salin `.env.example` menjadi `.env` di root proyek:
 
 ```env
 DATABASE_URL="file:./showcaller.db"
-SESSION_SECRET="ganti-dengan-string-acak-minimal-32-karakter"
+SESSION_SECRET="replace-with-random-secret"
 APP_URL="http://localhost:3000"
+GOOGLE_CLIENT_ID=""
+GOOGLE_CLIENT_SECRET=""
+# Callback URL untuk Google Cloud Console: http://localhost:3000/api/auth/google/callback
 GEMINI_API_KEY=""
+# Meta Business / Instagram Graph API (IG_USER_ID opsional, bisa auto-discover via /api/integrations/meta)
 META_ACCESS_TOKEN=""
 IG_USER_ID=""
+META_GRAPH_VERSION="v21.0"
+DISCORD_WEBHOOK_URL=""
+TELEGRAM_BOT_TOKEN=""
+TELEGRAM_CHAT_ID=""
 ```
 
 - `DATABASE_URL`: Lokasi file SQLite (`file:./showcaller.db`) atau connection string PostgreSQL jika dipindah ke produksi Postgres.
 - `SESSION_SECRET`: Kunci penandatangan cookie sesi autentikasi.
-- `APP_URL`: URL publik aplikasi untuk pembuatan tautan QR Code landing page.
+- `APP_URL`: URL publik aplikasi (dipakai untuk QR Code landing page, OAuth callback, dan URL gambar publik). Live publish Instagram lewat Meta Business wajib memakai `APP_URL` HTTPS publik karena server Meta menarik `image_url` dari internet.
+- `GOOGLE_CLIENT_ID` & `GOOGLE_CLIENT_SECRET` *(opsional)*: Kredensial Google OAuth 2.0 untuk login/registrasi lewat `/masuk` dan `/daftar`.
 - `GEMINI_API_KEY` *(opsional)*: API key Google Gemini untuk narasi respons agent.
+- `META_ACCESS_TOKEN`, `IG_USER_ID` *(opsional)*, `META_GRAPH_VERSION` *(default `v21.0`)*: Kredensial Meta Business / Instagram Graph API. Status koneksi dan auto-discovery `IG_USER_ID` bisa dicek lewat `GET /api/integrations/meta`.
+- `DISCORD_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` *(opsional)*: Kanal alternatif live publish ke Discord Webhook atau Telegram Bot API.
 
 ---
 
@@ -109,7 +120,7 @@ npm run start
 
 Buka `http://localhost:3000` di browser. Database demo (`Kopi Senja Bogor`) akan otomatis terisi saat akses pertama.
 
-Untuk menjalankan suite uji (mencakup 20/20 kasus uji PRD):
+Untuk menjalankan seluruh suite uji (46 test di 4 file: `all-20-cases.test.ts`, `security-harness.test.ts`, `google-auth.test.ts`, dan `meta.test.ts`):
 
 ```bash
 npm test
@@ -146,7 +157,31 @@ Pengguna juga dapat mendaftar workspace dan brand baru secara mandiri melalui `/
 
 ---
 
-## 9. License & Acknowledgments
+## 9. Handoff & Checklist Lanjutan (untuk Paik)
+
+### Status Core yang Sudah Oke
+Bagian backend, guardrail, dan keamanan di bawah ini sudah selesai dan terverifikasi lewat unit/integration test (`46/46` passed via `npm test`, `0` TypeScript error via `npx tsc --noEmit`):
+- Core agent orchestrator (`src/lib/agent/orchestrator.ts`) dan live trace panel.
+- Guardrail bisnis deterministik & claim checker (`src/lib/guardrails/engine.ts`, `src/lib/guardrails/claims.ts`).
+- QC aset visual tanpa native dependency (`src/lib/qc/image-dimensions.ts`, `src/lib/qc/asset-qc.ts`).
+- Approval gate terikat `version_hash` SHA-256 & idempotent publish (`src/lib/security/rbac.ts`, `src/lib/store.ts`).
+- RBAC server-side & multi-layer security harness (`src/lib/agent/security-harness.ts`).
+- Google OAuth helper & provisioning (`src/lib/security/google-oauth.ts`).
+- Adapter Meta Business / Instagram Graph API (`src/lib/integrations/meta.ts` + `GET /api/integrations/meta`) dengan container polling dan fetch `permalink` asli.
+
+### Smoke Check yang Belum Dilakukan (Live / Manual)
+- [ ] **Live publish Meta Business (Instagram Graph API)**: isi `META_ACCESS_TOKEN` (opsional `IG_USER_ID`) dan `APP_URL` HTTPS publik (misalnya via `cloudflared`, `ngrok`, atau deployment staging), cek `GET /api/integrations/meta` sampai keluar `ok: true`, `configured: true`, `publicHttpsReady: true`, dan akun IG terdeteksi, lalu uji publish konten Instagram (`LIVE`/`TESTER`) sampai mendapatkan `permalink` asli.
+- [ ] **Live publish Telegram Bot / Discord Webhook**: isi `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` dan/atau `DISCORD_WEBHOOK_URL` di `.env`, lalu uji publish live. *(Catatan: di `src/lib/store.ts` saat ini cabang Telegram dan Discord masih menggunakan `else if`; ubah ke blok terpisah jika ingin mengirim ke keduanya sekaligus.)*
+- [ ] **Smoke check Google OAuth**: uji login dan registrasi di `/masuk` dan `/daftar` dengan kredensial Google Cloud aktif.
+- [ ] **Smoke check production build & alur browser E2E**: jalankan `npm run build && npm run start`, lalu cek alur register brand baru, upload aset, QC, approve, publish, halaman publik `/p/[slug]`, form lead, dan analytics langsung di browser.
+
+### Catatan UI/UX
+- Tampilan dan struktur UI/UX di `src/app/` dan `src/components/` **bebas diubah oleh Paik** (termasuk dibuat lebih minimalis atau disederhanakan lagi), selama kontrak API, RBAC server-side, dan alur QC/Approval tetap terjaga.
+- Sebelum commit/push perubahan, pastikan `npm test` dan `npx tsc --noEmit` tetap lolos.
+
+---
+
+## 10. License & Acknowledgments
 
 - **Lisensi:** MIT License (lihat kode sumber repositori; karya hak cipta milik tim Let My Gemi Cook).
 - **Pustaka Utama:** Next.js (MIT), React (MIT), Prisma (Apache-2.0), Tailwind CSS (MIT), Lucide React (ISC), Zod (MIT), `@google/genai` (Apache-2.0), `qrcode` (MIT), `bcryptjs` (MIT), Vitest (MIT).
