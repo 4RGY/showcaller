@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import QRCode from "qrcode";
 import { createDemoSeed, DEMO_IDS } from "@/lib/demo-seed";
 import { checkClaims } from "@/lib/guardrails/claims";
+import { getMetaConfig, publishInstagramViaMeta } from "@/lib/integrations/meta";
 import { prisma } from "@/lib/prisma";
 import { checkAssetSpecs } from "@/lib/qc/asset-qc";
 import {
@@ -1488,68 +1489,39 @@ export async function executePublishAttempt(params: {
     ? "Timeout saat menghubungi endpoint platform."
     : null;
 
-  // Real Instagram Graph API dispatch when META_ACCESS_TOKEN + IG_USER_ID + public HTTPS APP_URL are configured
-  const metaToken = process.env.META_ACCESS_TOKEN;
-  const igUserId = process.env.IG_USER_ID;
+  // Real Instagram Graph API dispatch via Meta Business when META_ACCESS_TOKEN is configured
+  const metaConfig = getMetaConfig();
   const appUrl = process.env.APP_URL || "";
   if (
     !params.simulateTimeout &&
     (mode === "LIVE" || mode === "TESTER") &&
     item.platform === "instagram" &&
-    metaToken &&
-    igUserId &&
-    appUrl.startsWith("https://") &&
-    item.assetId
+    metaConfig
   ) {
-    const asset = await prisma.asset.findUnique({ where: { id: item.assetId } });
-    if (asset) {
+    const asset = item.assetId
+      ? await prisma.asset.findUnique({ where: { id: item.assetId } })
+      : null;
+    const hasPublicHttps = appUrl.startsWith("https://");
+
+    if (!asset || !hasPublicHttps) {
+      finalStatus = "GAGAL";
+      platformPostId = null;
+      platformPostUrl = null;
+      errorMessage =
+        "Meta Business Instagram membutuhkan APP_URL publik HTTPS dan asset visual terunggah.";
+      rawResponse = { ok: false, provider: "meta-graph-api", error: errorMessage };
+    } else {
       const publicImageUrl = `${appUrl.replace(/\/$/, "")}${asset.fileUrl}`;
-      try {
-        const createRes = await fetch(
-          `https://graph.facebook.com/v21.0/${encodeURIComponent(igUserId)}/media`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              image_url: publicImageUrl,
-              caption: item.copyText,
-              access_token: metaToken,
-            }),
-          }
-        );
-        const createJson = (await createRes.json()) as { id?: string; error?: { message?: string } };
-        if (createRes.ok && createJson.id) {
-          const pubRes = await fetch(
-            `https://graph.facebook.com/v21.0/${encodeURIComponent(igUserId)}/media_publish`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                creation_id: createJson.id,
-                access_token: metaToken,
-              }),
-            }
-          );
-          const pubJson = (await pubRes.json()) as { id?: string; error?: { message?: string } };
-          if (pubRes.ok && pubJson.id) {
-            finalStatus = "TAYANG";
-            platformPostId = pubJson.id;
-            platformPostUrl = `https://www.instagram.com/p/${pubJson.id}/`;
-            rawResponse = { ok: true, liveGraphApi: true, creationId: createJson.id, postId: pubJson.id };
-          } else {
-            finalStatus = "GAGAL";
-            errorMessage = pubJson.error?.message ?? "Gagal media_publish ke Instagram Graph API.";
-            rawResponse = pubJson as Record<string, unknown>;
-          }
-        } else {
-          finalStatus = "GAGAL";
-          errorMessage = createJson.error?.message ?? "Gagal membuat media container Instagram.";
-          rawResponse = createJson as Record<string, unknown>;
-        }
-      } catch (err) {
-        finalStatus = "TIDAK_PASTI";
-        errorMessage = err instanceof Error ? err.message : "Network error saat menghubungi Meta API.";
-      }
+      const metaRes = await publishInstagramViaMeta({
+        config: metaConfig,
+        imageUrl: publicImageUrl,
+        caption: item.copyText,
+      });
+      finalStatus = metaRes.status;
+      platformPostId = metaRes.platformPostId;
+      platformPostUrl = metaRes.platformPostUrl;
+      rawResponse = metaRes.rawResponse;
+      errorMessage = metaRes.errorMessage;
     }
   } else if (!params.simulateTimeout && process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
     const tgToken = process.env.TELEGRAM_BOT_TOKEN;
