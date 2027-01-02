@@ -2,6 +2,7 @@ import fs from "fs/promises";
 import path from "path";
 import { NextResponse } from "next/server";
 import { nanoid } from "nanoid";
+import { DEMO_IDS } from "@/lib/demo-seed";
 import {
   createMinimalJpegBuffer,
   createMinimalPngBuffer,
@@ -98,6 +99,17 @@ export async function POST(req: Request) {
     );
   }
 
+  const actor = await resolveActiveActor(body.role ?? null);
+  if (actor.workspaceId !== DEMO_IDS.workspaceId) {
+    return NextResponse.json(
+      {
+        error:
+          "Fixture uji QC hanya tersedia di mode Demo Sandbox. Unggah file gambar asli di Live Workspace.",
+      },
+      { status: 403 }
+    );
+  }
+
   const isPass = body.fixture === "pass_4x5_jpeg";
   const buf = await loadDemoFixtureBuffer(isPass);
   const mimeType = isPass ? "image/jpeg" : "image/png";
@@ -106,7 +118,6 @@ export async function POST(req: Request) {
   await fs.writeFile(path.join(UPLOAD_DIR, safeName), buf);
   const dims = parseImageDimensions(buf, mimeType);
 
-  const actor = await resolveActiveActor(body.role ?? null);
   const res = await uploadDesignAssetAndRunQc({
     workspaceId: actor.workspaceId,
     brandId: actor.brandId,

@@ -66,7 +66,7 @@ export function DashboardClicksChart({
                 : "border-border-strong bg-background text-muted-foreground"
             }`}
           >
-            {hasSnapshots ? "SIMULASI 7 HARI" : "BELUM TERSEDIA"}
+            {hasSnapshots ? (mode === "demo" ? "SIMULASI 7 HARI" : "DATA AKTUAL") : "BELUM TERSEDIA"}
           </span>
           <Link
             href={`${basePath}/analytics`}
@@ -95,7 +95,7 @@ export function DashboardClicksChart({
                     className="h-2.5 w-2.5 rounded-[1px] bg-ink inline-block border border-ink"
                     aria-hidden="true"
                   />
-                  <span>TikTok Sandbox</span>
+                  <span>{mode === "demo" ? "TikTok Sandbox" : "TikTok"}</span>
                 </span>
               </div>
 
@@ -228,17 +228,21 @@ export function DashboardClicksChart({
                 Grafik Klik Harian Belum Tersedia
               </p>
               <p className="text-xs text-muted-foreground">
-                Metrik platform eksternal belum ditarik. Jalankan proyeksi untuk melihat perbandingan klik IG dan TikTok.
+                {mode === "demo"
+                  ? "Metrik platform eksternal belum ditarik. Jalankan simulasi untuk melihat perbandingan klik IG dan TikTok."
+                  : "Metrik klik aktual dari kanal terhubung belum tersedia."}
               </p>
             </div>
-            <button
-              type="button"
-              disabled={simBusy}
-              onClick={onSimulate}
-              className="min-h-[44px] sm:min-h-[38px] rounded-[2px] border border-ink bg-signal px-3.5 py-2 text-xs font-semibold text-signal-foreground hover:opacity-95 disabled:opacity-50 shrink-0 focus-visible:outline-2 focus-visible:outline-ring"
-            >
-              {mode === "demo" ? "Jalankan Simulasi 7 Hari" : "Jalankan Proyeksi 7 Hari"}
-            </button>
+            {mode === "demo" && (
+              <button
+                type="button"
+                disabled={simBusy}
+                onClick={onSimulate}
+                className="min-h-[44px] sm:min-h-[38px] rounded-[2px] border border-ink bg-signal px-3.5 py-2 text-xs font-semibold text-signal-foreground hover:opacity-95 disabled:opacity-50 shrink-0 focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                Jalankan Simulasi 7 Hari
+              </button>
+            )}
           </div>
         )}
       </div>

@@ -1,6 +1,14 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { DemoPersonaKey, MemberRole, WorkspaceSnapshot } from "@/lib/types";
 
 export type AppMode = "live" | "demo";
@@ -33,6 +41,8 @@ export function DemoProvider({
   children: React.ReactNode;
 }) {
   const [persona, setPersonaState] = useState<DemoPersonaKey>("MARKETER");
+  const personaRef = useRef<DemoPersonaKey>("MARKETER");
+  const abortRef = useRef<AbortController | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [actorName, setActorName] = useState("Nadia (Marketer)");
   const [actorRoles, setActorRoles] = useState<MemberRole[]>(["MARKETER"]);
@@ -51,43 +61,61 @@ export function DemoProvider({
 
   const refreshState = useCallback(
     async (targetPersona?: DemoPersonaKey | null) => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
       setLoading(true);
       setError(null);
       try {
+        const activePersona = targetPersona ?? personaRef.current;
         const url =
           mode === "demo"
-            ? `/api/demo/state?mode=demo&role=${targetPersona ?? persona}`
+            ? `/api/demo/state?mode=demo&role=${activePersona}`
             : "/api/demo/state";
         const res = await fetch(url, {
           cache: "no-store",
           headers: mode === "demo" ? { "x-showcaller-mode": "demo" } : undefined,
+          signal: controller.signal,
         });
         const json = await res.json().catch(() => null);
+        if (controller.signal.aborted) return;
         if (!res.ok || !json?.snapshot) {
           setError(json?.error ?? "Gagal memuat data workspace dari server.");
           return;
         }
+        personaRef.current = json.persona;
         setPersonaState(json.persona);
         setIsAuthenticated(Boolean(json.isAuthenticated));
         setActorName(json.actorName);
         setActorRoles(json.actorRoles);
         setSnapshot(json.snapshot);
-      } catch {
+      } catch (err) {
+        if ((err as { name?: string })?.name === "AbortError") {
+          return;
+        }
         setError("Tidak dapat terhubung ke server workspace. Periksa koneksi lalu coba lagi.");
       } finally {
-        setLoading(false);
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+          setLoading(false);
+        }
       }
     },
-    [mode, persona]
+    [mode]
   );
 
   useEffect(() => {
     void refreshState(null);
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [refreshState]);
 
   const setPersona = useCallback(
     (next: DemoPersonaKey) => {
       if (mode !== "demo") return;
+      personaRef.current = next;
       setPersonaState(next);
       void refreshState(next);
     },
@@ -105,7 +133,7 @@ export function DemoProvider({
           "Content-Type": "application/json",
           "x-showcaller-mode": "demo",
         },
-        body: JSON.stringify({ action: "reset", role: persona }),
+        body: JSON.stringify({ action: "reset", role: personaRef.current }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.snapshot) {
@@ -120,36 +148,50 @@ export function DemoProvider({
     } finally {
       setLoading(false);
     }
-  }, [mode, persona]);
+  }, [mode]);
 
   const logout = useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     window.location.href = "/";
   }, []);
 
-  return (
-    <DemoContext.Provider
-      value={{
-        mode,
-        basePath,
-        apiHeaders,
-        persona,
-        isAuthenticated,
-        actorName,
-        actorRoles,
-        snapshot,
-        loading,
-        error,
-        setPersona,
-        setSnapshot,
-        refreshState,
-        resetDemo,
-        logout,
-      }}
-    >
-      {children}
-    </DemoContext.Provider>
+  const contextValue = useMemo<DemoContextValue>(
+    () => ({
+      mode,
+      basePath,
+      apiHeaders,
+      persona,
+      isAuthenticated,
+      actorName,
+      actorRoles,
+      snapshot,
+      loading,
+      error,
+      setPersona,
+      setSnapshot,
+      refreshState,
+      resetDemo,
+      logout,
+    }),
+    [
+      mode,
+      basePath,
+      apiHeaders,
+      persona,
+      isAuthenticated,
+      actorName,
+      actorRoles,
+      snapshot,
+      loading,
+      error,
+      setPersona,
+      refreshState,
+      resetDemo,
+      logout,
+    ]
   );
+
+  return <DemoContext.Provider value={contextValue}>{children}</DemoContext.Provider>;
 }
 
 export function useDemo() {

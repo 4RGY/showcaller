@@ -64,6 +64,7 @@ export default function AnalyticsPage() {
   }
 
   const runAction = async (action: "simulate_7d" | "propose_replan") => {
+    if (mode !== "demo") return;
     setBusy(true);
     setFeedback(null);
     try {
@@ -97,6 +98,36 @@ export default function AnalyticsPage() {
     }
   };
 
+  const runMetaSync = async () => {
+    if (mode !== "live") return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/integrations/meta/sync", {
+        method: "POST",
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        setFeedback({
+          ok: false,
+          text: json?.error ?? "Gagal menarik metrik Instagram live.",
+        });
+        return;
+      }
+      if (json?.snapshot) {
+        setSnapshot(json.snapshot);
+      }
+      setFeedback({
+        ok: true,
+        text: json?.message ?? "Sinkronisasi metrik Instagram selesai.",
+      });
+    } catch {
+      setFeedback({ ok: false, text: "Gagal menghubungi server sinkronisasi Meta." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const hasSnapshots = snapshot.metricSnapshots.length > 0;
   const igSnaps = snapshot.metricSnapshots.filter((m) => m.platform === "instagram");
   const ttSnaps = snapshot.metricSnapshots.filter((m) => m.platform === "tiktok");
@@ -116,34 +147,50 @@ export default function AnalyticsPage() {
       <header className="border-b border-border pb-4 flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
-            Analytics &amp; Simulasi
+            {mode === "demo" ? "Analytics & Simulasi" : "Analytics Campaign"}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-            Analytics, Simulasi 7 Hari &amp; Iterasi
+            {mode === "demo"
+              ? "Analytics, Simulasi 7 Hari & Iterasi"
+              : "Analytics Performa Campaign"}
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground max-w-2xl">
-            Metrik yang belum tersedia dari API platform ditulis &quot;Tidak tersedia&quot;, bukan 0. Data simulasi selalu berlabel eksplisit.
+            {mode === "demo"
+              ? 'Metrik yang belum tersedia dari API platform ditulis "Tidak tersedia", bukan 0. Data simulasi selalu berlabel eksplisit.'
+              : 'Menampilkan metrik aktual dari kanal terhubung dan leads landing page. Metrik yang belum tersedia dari API platform ditulis "Tidak tersedia", bukan 0.'}
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2.5">
+        {mode === "demo" ? (
+          <div className="flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void runAction("simulate_7d")}
+              className="neo-btn min-h-[44px] sm:min-h-[38px] bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              Jalankan Simulasi 7 Hari
+            </button>
+            <button
+              type="button"
+              disabled={busy || !hasSnapshots}
+              onClick={() => void runAction("propose_replan")}
+              className="min-h-[44px] sm:min-h-[38px] rounded-[2px] border border-border-strong bg-surface px-4 py-2 text-xs font-semibold text-foreground hover:border-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              Ajukan Iterasi (propose_replan)
+            </button>
+          </div>
+        ) : (
           <button
             type="button"
             disabled={busy}
-            onClick={() => void runAction("simulate_7d")}
-            className="neo-btn min-h-[44px] sm:min-h-[38px] bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+            onClick={() => void runMetaSync()}
+            className="neo-btn inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
           >
-            Jalankan Simulasi 7 Hari
+            <RefreshCw className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} aria-hidden="true" />
+            <span>{busy ? "Menarik Metrik..." : "Tarik Metrik IG"}</span>
           </button>
-          <button
-            type="button"
-            disabled={busy || !hasSnapshots}
-            onClick={() => void runAction("propose_replan")}
-            className="min-h-[44px] sm:min-h-[38px] rounded-[2px] border border-border-strong bg-surface px-4 py-2 text-xs font-semibold text-foreground hover:border-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            Ajukan Iterasi (propose_replan)
-          </button>
-        </div>
+        )}
       </header>
 
       {feedback && (
@@ -174,7 +221,7 @@ export default function AnalyticsPage() {
                     : "border-border-strong bg-background text-muted-foreground"
                 }`}
               >
-                {hasSnapshots ? "SIMULASI" : "BELUM TERSEDIA"}
+                {hasSnapshots ? (mode === "demo" ? "SIMULASI" : "AKTUAL") : "BELUM TERSEDIA"}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-4">
@@ -191,7 +238,9 @@ export default function AnalyticsPage() {
                 </p>
               </div>
               <div>
-                <p className="text-muted-foreground uppercase font-mono">Leads Simulasi</p>
+                <p className="text-muted-foreground uppercase font-mono">
+                  {mode === "demo" ? "Leads Simulasi" : "Leads Tercatat"}
+                </p>
                 <p className="text-base font-mono font-semibold mt-1 text-foreground">
                   {fmtNum(sumField(igSnaps, "leadsCount"))}
                 </p>
@@ -217,7 +266,7 @@ export default function AnalyticsPage() {
                     : "border-border-strong bg-background text-muted-foreground"
                 }`}
               >
-                {hasSnapshots ? "SANDBOX (SIMULASI)" : "BELUM TERSEDIA"}
+                {hasSnapshots ? (mode === "demo" ? "SANDBOX (SIMULASI)" : "AKTUAL") : "BELUM TERSEDIA"}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-4">
@@ -234,7 +283,9 @@ export default function AnalyticsPage() {
                 </p>
               </div>
               <div>
-                <p className="text-muted-foreground uppercase font-mono">Leads Simulasi</p>
+                <p className="text-muted-foreground uppercase font-mono">
+                  {mode === "demo" ? "Leads Simulasi" : "Leads Tercatat"}
+                </p>
                 <p className="text-base font-mono font-semibold mt-1 text-foreground">
                   {fmtNum(sumField(ttSnaps, "leadsCount"))}
                 </p>
@@ -250,6 +301,23 @@ export default function AnalyticsPage() {
         </div>
       </div>
 
+      {mode === "live" && !hasSnapshots && (
+        <div className="rounded-[2px] border border-dashed border-border-strong bg-surface p-5 flex flex-wrap items-center justify-between gap-4 text-xs">
+          <div className="space-y-1">
+            <p className="font-mono font-bold uppercase text-foreground">
+              Menunggu Metrik Aktual Platform
+            </p>
+            <p className="text-muted-foreground">
+              Belum ada snapshot metrik aktual yang ditarik dari Instagram/TikTok untuk workspace ini.
+            </p>
+          </div>
+          <div className="font-mono text-foreground tabular-nums">
+            Leads landing page aktual:{" "}
+            <span className="font-bold">{fmtNum(snapshot.leads.length)}</span>
+          </div>
+        </div>
+      )}
+
       {hasSnapshots && (
         <section className="editorial-frame bg-surface overflow-hidden text-xs">
           <div className="px-5 py-3.5 border-b border-border bg-surface-subtle/40 flex items-center justify-between gap-2">
@@ -257,7 +325,7 @@ export default function AnalyticsPage() {
               Perbandingan klik harian Instagram vs TikTok
             </h2>
             <span className="font-mono px-2 py-0.5 rounded-[2px] border border-ink bg-signal/20 text-foreground font-semibold">
-              SIMULASI
+              {mode === "demo" ? "SIMULASI" : "DATA AKTUAL"}
             </span>
           </div>
           <div className="p-5 space-y-3 tabular-nums">
@@ -300,7 +368,7 @@ export default function AnalyticsPage() {
               Insight &amp; Rekomendasi Iterasi
             </h2>
             <span className="font-mono px-2 py-0.5 rounded-[2px] border border-ink bg-signal/20 text-foreground font-semibold">
-              SIMULASI 7 HARI
+              {mode === "demo" ? "SIMULASI 7 HARI" : "DATA AKTUAL"}
             </span>
           </div>
           <div className="p-5 space-y-4">

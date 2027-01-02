@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { DEMO_IDS } from "@/lib/demo-seed";
 import { bacaJson } from "@/lib/http";
 import { resolveActiveActor } from "@/lib/security/session";
 import { executePublishAttempt, getWorkspaceSnapshotForRoles } from "@/lib/store";
@@ -21,6 +22,12 @@ export async function POST(req: Request) {
   }
 
   const actor = await resolveActiveActor(validated.data.role ?? null);
+  if (validated.data.simulateTimeout && actor.workspaceId !== DEMO_IDS.workspaceId) {
+    return NextResponse.json(
+      { error: "Simulasi timeout hanya tersedia di mode Demo Sandbox." },
+      { status: 403 }
+    );
+  }
   const res = await executePublishAttempt({
     workspaceId: actor.workspaceId,
     brandId: actor.brandId,

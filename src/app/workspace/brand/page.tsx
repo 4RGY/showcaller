@@ -1,22 +1,39 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { AlertTriangle, RefreshCw } from "lucide-react";
+import { ChannelLogo } from "@/components/ChannelLogo";
 import { useDemo } from "@/components/DemoProvider";
 import { fmtIdr, fmtPercent } from "@/lib/format";
-import type { MemberRole } from "@/lib/types";
+import { formatRoleBadge, getRoleCapabilities } from "@/lib/security/role-ui";
+import type { ProductRecord } from "@/lib/types";
+
+interface MetaStatusPayload {
+  ok: boolean;
+  configured: boolean;
+  graphVersion: string;
+  publicHttpsReady: boolean;
+  igUserId: string | null;
+  accounts: Array<{ id: string; username?: string; name?: string }>;
+  message?: string;
+  error?: string;
+}
 
 export default function BrandCatalogPage() {
   const {
     mode,
+    basePath,
     apiHeaders,
     persona,
+    actorRoles,
     snapshot,
     loading,
     error,
     setSnapshot,
     refreshState,
   } = useDemo();
+  const caps = getRoleCapabilities(actorRoles);
 
   const [editingBrand, setEditingBrand] = useState(false);
   const [brandName, setBrandName] = useState("");
@@ -30,12 +47,49 @@ export default function BrandCatalogPage() {
   const [prodHpp, setProdHpp] = useState("10000");
   const [prodStock, setProdStock] = useState("50");
   const [prodCap, setProdCap] = useState("25");
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteName, setInviteName] = useState("");
-  const [inviteRole, setInviteRole] = useState<MemberRole>("MARKETER");
+
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [confirmDeleteProdId, setConfirmDeleteProdId] = useState<string | null>(null);
+  const [editProdName, setEditProdName] = useState("");
+  const [editProdPrice, setEditProdPrice] = useState("");
+  const [editProdHpp, setEditProdHpp] = useState("");
+  const [editProdStock, setEditProdStock] = useState("");
+  const [editProdCap, setEditProdCap] = useState("");
+  const [editProdTerms, setEditProdTerms] = useState("");
+
+  const [metaStatus, setMetaStatus] = useState<MetaStatusPayload | null>(null);
+  const [metaChecking, setMetaChecking] = useState(false);
+
   const [confirmDisconnectId, setConfirmDisconnectId] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const checkMetaStatus = useCallback(async () => {
+    setMetaChecking(true);
+    try {
+      const res = await fetch("/api/integrations/meta", { cache: "no-store" });
+      const json = (await res.json().catch(() => null)) as MetaStatusPayload | null;
+      if (json) {
+        setMetaStatus(json);
+      }
+    } catch {
+      setMetaStatus({
+        ok: false,
+        configured: false,
+        graphVersion: "v21.0",
+        publicHttpsReady: false,
+        igUserId: null,
+        accounts: [],
+        error: "Gagal memeriksa endpoint /api/integrations/meta.",
+      });
+    } finally {
+      setMetaChecking(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void checkMetaStatus();
+  }, [checkMetaStatus]);
 
   useEffect(() => {
     if (snapshot?.brand) {
@@ -164,6 +218,83 @@ export default function BrandCatalogPage() {
     }
   };
 
+  const startEditProduct = (p: ProductRecord) => {
+    setEditingProductId(p.id);
+    setEditProdName(p.name);
+    setEditProdPrice(String(p.priceIdr));
+    setEditProdHpp(p.hppIdr !== null ? String(p.hppIdr) : "");
+    setEditProdStock(p.stock !== null ? String(p.stock) : "");
+    setEditProdCap(p.dailyCapacity !== null ? String(p.dailyCapacity) : "");
+    setEditProdTerms(p.promoTerms || "");
+  };
+
+  const handleSaveEditProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingProductId) return;
+    setBusyKey(`edit-${editingProductId}`);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/brand", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...apiHeaders },
+        body: JSON.stringify({
+          action: "upsertProduct",
+          role: roleValue,
+          productId: editingProductId,
+          name: editProdName,
+          priceIdr: Number(editProdPrice),
+          hppIdr: editProdHpp.trim() === "" ? null : Number(editProdHpp),
+          stock: editProdStock.trim() === "" ? null : Number(editProdStock),
+          dailyCapacity: editProdCap.trim() === "" ? null : Number(editProdCap),
+          promoTerms: editProdTerms.trim() || "Berlaku selama persediaan ada.",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setFeedback({ ok: false, text: json.error ?? "Gagal memperbarui data produk." });
+        return;
+      }
+      setSnapshot(json.snapshot);
+      setEditingProductId(null);
+      setFeedback({ ok: true, text: "Data produk dan angka guardrail berhasil diperbarui." });
+    } catch {
+      setFeedback({ ok: false, text: "Gagal menghubungi server saat memperbarui produk." });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleDeleteProduct = async (productId: string) => {
+    setBusyKey(`del-${productId}`);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/brand", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...apiHeaders },
+        body: JSON.stringify({
+          action: "deleteProduct",
+          role: roleValue,
+          productId,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setFeedback({ ok: false, text: json.error ?? "Gagal menghapus produk." });
+        return;
+      }
+      setSnapshot(json.snapshot);
+      setConfirmDeleteProdId(null);
+      if (editingProductId === productId) {
+        setEditingProductId(null);
+      }
+      setFeedback({ ok: true, text: "Produk dihapus dari katalog." });
+    } catch {
+      setFeedback({ ok: false, text: "Gagal menghubungi server saat menghapus produk." });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const handleToggleAccount = async (accountId: string, connect: boolean) => {
     setBusyKey(accountId);
     setFeedback(null);
@@ -187,37 +318,6 @@ export default function BrandCatalogPage() {
       setConfirmDisconnectId(null);
     } catch {
       setFeedback({ ok: false, text: "Gagal mengubah status koneksi kanal." });
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const handleInvite = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusyKey("invite");
-    setFeedback(null);
-    try {
-      const res = await fetch("/api/members", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...apiHeaders },
-        body: JSON.stringify({
-          role: roleValue,
-          email: inviteEmail,
-          fullName: inviteName,
-          assignedRoles: [inviteRole],
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setFeedback({ ok: false, text: json.error ?? "Gagal mengundang anggota." });
-        return;
-      }
-      setInviteEmail("");
-      setInviteName("");
-      setSnapshot(json.snapshot);
-      setFeedback({ ok: true, text: "Anggota berhasil diundang ke workspace." });
-    } catch {
-      setFeedback({ ok: false, text: "Gagal mengirim undangan anggota." });
     } finally {
       setBusyKey(null);
     }
@@ -260,7 +360,7 @@ export default function BrandCatalogPage() {
             Sumber kebenaran harga, HPP, stok, kapasitas harian, akun sosial, dan peran anggota.
           </p>
         </div>
-        {persona === "DESIGNER" && (
+        {caps.isDesignerOnly && (
           <span className="text-xs font-mono px-2.5 py-1 rounded-[2px] border border-warning/40 bg-warning/10 text-warning font-semibold">
             RBAC DESIGNER: HPP &amp; MARGIN DISEMBUNYIKAN
           </span>
@@ -286,7 +386,7 @@ export default function BrandCatalogPage() {
           <h2 className="font-display text-base font-bold text-foreground">
             {snapshot.brand.name}
           </h2>
-          {persona !== "DESIGNER" && (
+          {caps.canViewSensitiveFinance && (
             <button
               type="button"
               onClick={() => setEditingBrand((v) => !v)}
@@ -424,42 +524,212 @@ export default function BrandCatalogPage() {
                 <th className="px-5 py-3">HPP</th>
                 <th className="px-5 py-3">Stok</th>
                 <th className="px-5 py-3">Kapasitas/Hari</th>
+                {caps.canViewSensitiveFinance && <th className="px-5 py-3 text-right">Aksi</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-border tabular-nums">
               {snapshot.products.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-5 py-5 text-muted-foreground">
+                  <td colSpan={caps.canViewSensitiveFinance ? 6 : 5} className="px-5 py-5 text-muted-foreground">
                     Belum ada produk. Tambahkan produk pertama di bawah ini agar Showcaller dapat menghitung guardrail margin &amp; stok.
                   </td>
                 </tr>
               ) : (
                 snapshot.products.map((p) => (
-                  <tr key={p.id}>
-                    <td className="px-5 py-3.5">
-                      <p className="font-semibold text-foreground">{p.name}</p>
-                      <p className="text-muted-foreground mt-0.5">{p.promoTerms}</p>
-                    </td>
-                    <td className="px-5 py-3.5 font-mono text-foreground">{fmtIdr(p.priceIdr)}</td>
-                    <td className="px-5 py-3.5 font-mono text-foreground">
-                      {persona === "DESIGNER"
-                        ? "Dibatasi Peran"
-                        : p.hppIdr !== null
-                          ? fmtIdr(p.hppIdr)
-                          : "Kosong (Tidak bisa dinilai)"}
-                    </td>
-                    <td className="px-5 py-3.5 font-mono text-foreground">{p.stock ?? "Kosong"}</td>
-                    <td className="px-5 py-3.5 font-mono text-foreground">
-                      {p.dailyCapacity ?? "Kosong"}
-                    </td>
-                  </tr>
+                  <React.Fragment key={p.id}>
+                    <tr>
+                      <td className="px-5 py-3.5">
+                        <p className="font-semibold text-foreground">{p.name}</p>
+                        <p className="text-muted-foreground mt-0.5">{p.promoTerms}</p>
+                      </td>
+                      <td className="px-5 py-3.5 font-mono text-foreground">{fmtIdr(p.priceIdr)}</td>
+                      <td className="px-5 py-3.5 font-mono text-foreground">
+                        {!caps.canViewSensitiveFinance
+                          ? "Dibatasi Peran"
+                          : p.hppIdr !== null
+                            ? fmtIdr(p.hppIdr)
+                            : "Kosong (Tidak bisa dinilai)"}
+                      </td>
+                      <td className="px-5 py-3.5 font-mono text-foreground">{p.stock ?? "Kosong"}</td>
+                      <td className="px-5 py-3.5 font-mono text-foreground">
+                        {p.dailyCapacity ?? "Kosong"}
+                      </td>
+                      {caps.canViewSensitiveFinance && (
+                        <td className="px-5 py-3.5 text-right">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                editingProductId === p.id
+                                  ? setEditingProductId(null)
+                                  : startEditProduct(p)
+                              }
+                              className="min-h-[36px] rounded-[2px] border border-border-strong bg-surface px-3 py-1 font-mono text-xs font-semibold text-foreground hover:border-ink focus-visible:outline-2 focus-visible:outline-ring"
+                            >
+                              {editingProductId === p.id ? "Tutup" : "Edit"}
+                            </button>
+
+                            {confirmDeleteProdId === p.id ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busyKey === `del-${p.id}`}
+                                  onClick={() => void handleDeleteProduct(p.id)}
+                                  className="min-h-[36px] rounded-[2px] border border-destructive bg-destructive px-2.5 py-1 font-mono text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+                                >
+                                  {busyKey === `del-${p.id}` ? "..." : "Ya, Hapus"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteProdId(null)}
+                                  className="min-h-[36px] rounded-[2px] border border-border-strong bg-surface px-2.5 py-1 font-mono text-xs text-foreground hover:border-ink focus-visible:outline-2 focus-visible:outline-ring"
+                                >
+                                  Batal
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteProdId(p.id)}
+                                className="min-h-[36px] rounded-[2px] border border-destructive/40 bg-destructive/10 px-2.5 py-1 font-mono text-xs font-semibold text-destructive hover:bg-destructive/15 focus-visible:outline-2 focus-visible:outline-ring"
+                              >
+                                Hapus
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                    {caps.canViewSensitiveFinance && editingProductId === p.id && (
+                      <tr className="bg-surface-subtle/40">
+                        <td colSpan={6} className="px-5 py-4">
+                          <form
+                            onSubmit={handleSaveEditProduct}
+                            className="grid grid-cols-1 sm:grid-cols-6 gap-2.5 text-xs"
+                          >
+                            <div className="sm:col-span-2 space-y-1">
+                              <label
+                                htmlFor={`edit-prod-name-${p.id}`}
+                                className="block font-medium text-foreground"
+                              >
+                                Nama Produk
+                              </label>
+                              <input
+                                id={`edit-prod-name-${p.id}`}
+                                type="text"
+                                required
+                                value={editProdName}
+                                onChange={(e) => setEditProdName(e.target.value)}
+                                className="w-full min-h-[38px] rounded-[2px] border border-border-strong bg-input px-3 py-1.5 text-foreground focus:outline-none focus:border-primary"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label
+                                htmlFor={`edit-prod-price-${p.id}`}
+                                className="block font-medium text-foreground"
+                              >
+                                Harga Jual
+                              </label>
+                              <input
+                                id={`edit-prod-price-${p.id}`}
+                                type="number"
+                                required
+                                value={editProdPrice}
+                                onChange={(e) => setEditProdPrice(e.target.value)}
+                                className="w-full min-h-[38px] rounded-[2px] border border-border-strong bg-input px-3 py-1.5 font-mono text-foreground focus:outline-none focus:border-primary"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label
+                                htmlFor={`edit-prod-hpp-${p.id}`}
+                                className="block font-medium text-foreground"
+                              >
+                                HPP
+                              </label>
+                              <input
+                                id={`edit-prod-hpp-${p.id}`}
+                                type="number"
+                                value={editProdHpp}
+                                onChange={(e) => setEditProdHpp(e.target.value)}
+                                placeholder="Kosong"
+                                className="w-full min-h-[38px] rounded-[2px] border border-border-strong bg-input px-3 py-1.5 font-mono text-foreground focus:outline-none focus:border-primary"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label
+                                htmlFor={`edit-prod-stock-${p.id}`}
+                                className="block font-medium text-foreground"
+                              >
+                                Stok
+                              </label>
+                              <input
+                                id={`edit-prod-stock-${p.id}`}
+                                type="number"
+                                value={editProdStock}
+                                onChange={(e) => setEditProdStock(e.target.value)}
+                                placeholder="Kosong"
+                                className="w-full min-h-[38px] rounded-[2px] border border-border-strong bg-input px-3 py-1.5 font-mono text-foreground focus:outline-none focus:border-primary"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label
+                                htmlFor={`edit-prod-cap-${p.id}`}
+                                className="block font-medium text-foreground"
+                              >
+                                Kapasitas/Hr
+                              </label>
+                              <input
+                                id={`edit-prod-cap-${p.id}`}
+                                type="number"
+                                value={editProdCap}
+                                onChange={(e) => setEditProdCap(e.target.value)}
+                                placeholder="Kosong"
+                                className="w-full min-h-[38px] rounded-[2px] border border-border-strong bg-input px-3 py-1.5 font-mono text-foreground focus:outline-none focus:border-primary"
+                              />
+                            </div>
+                            <div className="sm:col-span-4 space-y-1">
+                              <label
+                                htmlFor={`edit-prod-terms-${p.id}`}
+                                className="block font-medium text-foreground"
+                              >
+                                Syarat Promo
+                              </label>
+                              <input
+                                id={`edit-prod-terms-${p.id}`}
+                                type="text"
+                                value={editProdTerms}
+                                onChange={(e) => setEditProdTerms(e.target.value)}
+                                className="w-full min-h-[38px] rounded-[2px] border border-border-strong bg-input px-3 py-1.5 text-foreground focus:outline-none focus:border-primary"
+                              />
+                            </div>
+                            <div className="sm:col-span-2 flex items-end gap-2">
+                              <button
+                                type="submit"
+                                disabled={busyKey === `edit-${p.id}`}
+                                className="neo-btn flex-1 min-h-[38px] bg-primary px-3 py-1.5 font-semibold text-primary-foreground disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+                              >
+                                {busyKey === `edit-${p.id}` ? "Menyimpan..." : "Simpan Produk"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingProductId(null)}
+                                className="min-h-[38px] rounded-[2px] border border-border-strong bg-surface px-3 py-1.5 font-medium text-foreground hover:border-ink focus-visible:outline-2 focus-visible:outline-ring"
+                              >
+                                Batal
+                              </button>
+                            </div>
+                          </form>
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
                 ))
               )}
             </tbody>
           </table>
         </div>
 
-        {persona !== "DESIGNER" && (
+        {caps.canViewSensitiveFinance && (
           <form
             onSubmit={handleAddProduct}
             className="p-4 border-t border-border bg-surface-subtle/30 grid grid-cols-1 sm:grid-cols-6 gap-2.5 text-xs"
@@ -521,11 +791,65 @@ export default function BrandCatalogPage() {
 
       {/* Akun & Status Integrasi Platform */}
       <section className="editorial-frame bg-surface overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-border bg-surface-subtle/40">
+        <div className="px-5 py-3.5 border-b border-border bg-surface-subtle/40 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-sm font-bold tracking-tight text-foreground">
             Akun &amp; Status Integrasi Platform
           </h2>
+          <button
+            type="button"
+            disabled={metaChecking}
+            onClick={() => void checkMetaStatus()}
+            className="min-h-[36px] inline-flex items-center gap-1.5 rounded-[2px] border border-border-strong bg-surface px-3 py-1 font-mono text-xs font-semibold text-foreground hover:border-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <RefreshCw className={`h-3 w-3 ${metaChecking ? "animate-spin" : ""}`} aria-hidden="true" />
+            <span>{metaChecking ? "Mengecek..." : "Cek Koneksi Meta"}</span>
+          </button>
         </div>
+
+        <div className="px-5 pt-4">
+          <div className="rounded-[2px] border border-border bg-surface-subtle/40 p-3.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <ChannelLogo platform="instagram" size="md" className="mt-0.5" />
+              <div className="min-w-0 space-y-0.5">
+                <p className="font-semibold text-foreground">
+                  Instagram Graph API ({metaStatus?.graphVersion ?? "v21.0"})
+                </p>
+                <p className="text-muted-foreground">
+                  {metaStatus
+                    ? metaStatus.configured
+                      ? metaStatus.ok
+                        ? `Token aktif${metaStatus.igUserId ? ` · IG ID ${metaStatus.igUserId}` : ""}${
+                            metaStatus.accounts[0]?.username ? ` (@${metaStatus.accounts[0].username})` : ""
+                          }`
+                        : metaStatus.error ?? "Token Meta gagal diverifikasi."
+                      : metaStatus.message ?? "META_ACCESS_TOKEN belum diisi di .env."
+                    : "Memeriksa status integrasi Meta Business..."}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0 font-mono text-[11px]">
+              <span
+                className={`px-2 py-0.5 rounded-[2px] border font-semibold ${
+                  metaStatus?.configured && metaStatus.ok
+                    ? "border-success/40 bg-success/10 text-success"
+                    : "border-border-strong bg-surface text-muted-foreground"
+                }`}
+              >
+                {metaStatus?.configured && metaStatus.ok ? "META SIAP" : "BELUM SIAP"}
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-[2px] border font-semibold ${
+                  metaStatus?.publicHttpsReady
+                    ? "border-success/40 bg-success/10 text-success"
+                    : "border-warning/40 bg-warning/10 text-warning"
+                }`}
+              >
+                {metaStatus?.publicHttpsReady ? "HTTPS PUBLIK OK" : "BUTUH APP_URL HTTPS"}
+              </span>
+            </div>
+          </div>
+        </div>
+
         <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           {snapshot.connectedAccounts.map((acc) => (
             <div
@@ -533,11 +857,14 @@ export default function BrandCatalogPage() {
               className="rounded-[2px] border border-border-strong bg-background p-4 space-y-3"
             >
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-semibold capitalize text-foreground">
-                    {acc.platform} ({acc.accountHandle})
-                  </p>
-                  <p className="text-muted-foreground mt-0.5">{acc.accessScope}</p>
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <ChannelLogo platform={acc.platform} size="md" className="mt-0.5" />
+                  <div className="min-w-0">
+                    <p className="font-semibold capitalize text-foreground">
+                      {acc.platform} ({acc.accountHandle})
+                    </p>
+                    <p className="text-muted-foreground mt-0.5">{acc.accessScope}</p>
+                  </div>
                 </div>
                 <span className="font-mono px-2 py-0.5 rounded-[2px] border border-border-strong bg-surface text-foreground shrink-0">
                   {acc.mode}
@@ -599,10 +926,18 @@ export default function BrandCatalogPage() {
 
       {/* Anggota Workspace & RBAC */}
       <section className="editorial-frame bg-surface overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-border bg-surface-subtle/40">
+        <div className="px-5 py-3.5 border-b border-border bg-surface-subtle/40 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-sm font-bold tracking-tight text-foreground">
             Anggota Workspace &amp; RBAC
           </h2>
+          {caps.canManageWorkspace && (
+            <Link
+              href={`${basePath}/team`}
+              className="text-xs font-mono font-semibold text-primary underline underline-offset-4 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              Kelola Tim &amp; Undangan
+            </Link>
+          )}
         </div>
         <div className="p-5 space-y-4">
           <div className="divide-y divide-border border-y border-border text-xs">
@@ -611,10 +946,10 @@ export default function BrandCatalogPage() {
                 <div>
                   <p className="font-semibold text-foreground">{m.userName}</p>
                   <p className="text-muted-foreground font-mono mt-0.5">
-                    {m.userEmail} · PERAN {m.roles.join(", ")} · STATUS {m.status}
+                    {m.userEmail} · PERAN {formatRoleBadge(m.roles)} · STATUS {m.status}
                   </p>
                 </div>
-                {m.status === "ACTIVE" && persona === "OWNER" && m.id !== "mem-owner" && (
+                {m.status === "ACTIVE" && caps.canManageWorkspace && m.id !== "mem-owner" && (
                   <button
                     type="button"
                     disabled={busyKey === m.id}
@@ -628,45 +963,17 @@ export default function BrandCatalogPage() {
             ))}
           </div>
 
-          {persona === "OWNER" && (
-            <form onSubmit={handleInvite} className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs">
-              <input
-                type="text"
-                required
-                aria-label="Nama anggota baru"
-                value={inviteName}
-                onChange={(e) => setInviteName(e.target.value)}
-                placeholder="Nama anggota"
-                className="min-h-[40px] rounded-[2px] border border-border-strong bg-input px-3 py-1.5 text-foreground focus:outline-none focus:border-primary"
-              />
-              <input
-                type="email"
-                required
-                aria-label="Email anggota baru"
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="Email anggota"
-                className="min-h-[40px] rounded-[2px] border border-border-strong bg-input px-3 py-1.5 text-foreground focus:outline-none focus:border-primary"
-              />
-              <select
-                aria-label="Peran anggota baru"
-                value={inviteRole}
-                onChange={(e) => setInviteRole(e.target.value as MemberRole)}
-                className="min-h-[40px] rounded-[2px] border border-border-strong bg-input px-3 py-1.5 text-foreground focus:outline-none focus:border-primary"
+          {caps.canManageWorkspace && (
+            <p className="text-xs text-muted-foreground">
+              Untuk mengundang anggota baru lewat link undangan atau mengubah peran, buka menu{" "}
+              <Link
+                href={`${basePath}/team`}
+                className="font-semibold text-primary underline underline-offset-4"
               >
-                <option value="MARKETER">MARKETER</option>
-                <option value="DESIGNER">DESIGNER</option>
-                <option value="APPROVER">APPROVER</option>
-                <option value="ADMIN">ADMIN</option>
-              </select>
-              <button
-                type="submit"
-                disabled={busyKey === "invite"}
-                className="neo-btn min-h-[40px] bg-primary px-3 py-1.5 font-semibold text-primary-foreground disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                Undang Anggota
-              </button>
-            </form>
+                Tim &amp; Akses
+              </Link>
+              .
+            </p>
           )}
         </div>
       </section>

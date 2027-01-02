@@ -2,13 +2,14 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
+import { ChannelLogo } from "@/components/ChannelLogo";
 import { useDemo } from "@/components/DemoProvider";
 import { CalendarAgendaSidebar } from "@/components/calendar/CalendarAgendaSidebar";
 import { CalendarMonthGrid } from "@/components/calendar/CalendarMonthGrid";
 import { CalendarTimeline } from "@/components/calendar/CalendarTimeline";
+import { WibClock } from "@/components/calendar/WibClock";
 import {
   buildCalendarAgendaItems,
-  formatWibClock,
   formatWibDateLong,
   pad2,
   toWibParts,
@@ -37,7 +38,7 @@ export default function CalendarPage() {
     refreshState,
   } = useDemo();
 
-  const [now, setNow] = useState<Date | null>(null);
+  const [todayKey, setTodayKey] = useState<string>("");
   const [viewYear, setViewYear] = useState<number>(2026);
   const [viewMonth, setViewMonth] = useState<number>(11);
   const [selectedDateKey, setSelectedDateKey] = useState<string>("");
@@ -46,23 +47,12 @@ export default function CalendarPage() {
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
-    const syncNow = () => {
-      const current = new Date();
-      setNow(current);
-      return toWibParts(current);
-    };
-
-    const initial = syncNow();
+    const initial = toWibParts(new Date());
+    setTodayKey(initial.dateKey);
     setViewYear(initial.year);
     setViewMonth(initial.month);
     setSelectedDateKey((prev) => prev || initial.dateKey);
-
-    const timer = window.setInterval(syncNow, 1000);
-    return () => window.clearInterval(timer);
   }, []);
-
-  const wibNow = useMemo(() => (now ? toWibParts(now) : null), [now]);
-  const todayKey = wibNow?.dateKey ?? "";
 
   const allAgendaItems = useMemo(() => {
     if (!snapshot) return [];
@@ -244,17 +234,7 @@ export default function CalendarPage() {
           </p>
         </div>
 
-        <div className="rounded-[2px] border border-border-strong bg-surface px-4 py-2.5 flex items-center gap-3 shrink-0 tabular-nums">
-          <span className="h-2 w-2 rounded-full bg-success shrink-0" aria-hidden="true" />
-          <div className="text-right">
-            <p className="font-mono text-sm font-bold text-foreground leading-tight">
-              {formatWibClock(wibNow)}
-            </p>
-            <p className="font-mono text-[11px] text-muted-foreground">
-              {todayKey ? formatWibDateLong(todayKey) : "Menyelaraskan waktu..."}
-            </p>
-          </div>
-        </div>
+        <WibClock />
       </header>
 
       {/* Platform Filter Bar */}
@@ -272,13 +252,14 @@ export default function CalendarPage() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setPlatformFilter(f.value)}
-                className={`min-h-[38px] rounded-[2px] border px-3 py-1.5 text-xs font-mono font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring ${
+                className={`min-h-[38px] inline-flex items-center gap-1.5 rounded-[2px] border px-3 py-1.5 text-xs font-mono font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring ${
                   active
                     ? "border-ink bg-ink text-accent-foreground"
                     : "border-border-strong bg-surface text-foreground hover:border-ink"
                 }`}
               >
-                {f.label}
+                {f.value !== "all" && <ChannelLogo platform={f.value} size="xs" />}
+                <span>{f.label}</span>
               </button>
             );
           })}

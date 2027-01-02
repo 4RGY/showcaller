@@ -113,7 +113,7 @@ export function DashboardOverviewHeader({
             Ringkasan Metrik Campaign
           </span>
           <span className="text-muted-foreground">
-            Sumber: {hasSnapshots ? "Simulasi 7 hari" : "Menunggu metrik kanal"}
+            Sumber: {hasSnapshots ? (mode === "demo" ? "Simulasi 7 hari" : "Data aktual kanal") : "Menunggu metrik kanal"}
           </span>
         </div>
 
@@ -124,7 +124,7 @@ export function DashboardOverviewHeader({
               {fmtNum(totalImpressions)}
             </p>
             <p className="text-xs text-muted-foreground mt-1">
-              {hasSnapshots ? "IG + TikTok (Simulasi)" : "Belum tersedia"}
+              {hasSnapshots ? (mode === "demo" ? "IG + TikTok (Simulasi)" : "Data aktual kanal") : "Belum tersedia"}
             </p>
           </div>
           <div className="bg-surface p-4 sm:p-5">
@@ -142,7 +142,9 @@ export function DashboardOverviewHeader({
               {fmtNum(leadsCount)}
             </p>
             <p className="text-xs text-muted-foreground mt-1">
-              {simulatedLeads > 0 ? `+ ${fmtNum(simulatedLeads)} simulasi` : "Leads landing QR"}
+              {mode === "demo" && simulatedLeads > 0
+                ? `+ ${fmtNum(simulatedLeads)} simulasi`
+                : "Leads landing QR aktual"}
             </p>
           </div>
           <div className="bg-surface p-4 sm:p-5">

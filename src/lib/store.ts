@@ -4,13 +4,16 @@ import QRCode from "qrcode";
 import { createDemoSeed, DEMO_IDS } from "@/lib/demo-seed";
 import { checkClaims } from "@/lib/guardrails/claims";
 import { getMetaConfig, publishInstagramViaMeta } from "@/lib/integrations/meta";
+import { sendTeamHandoffNotification } from "@/lib/integrations/notify";
 import { prisma } from "@/lib/prisma";
 import { checkAssetSpecs } from "@/lib/qc/asset-qc";
+import { verifyInviteToken } from "@/lib/security/invite-token";
 import {
   canApprove,
   canManageWorkspace,
   canPublish,
   canUploadDesign,
+  canViewSensitiveFinance,
   computeContentVersionHash,
   sanitizeLeadsForRole,
   sanitizeProductForRole,
@@ -283,16 +286,24 @@ async function seedSnapshotIntoDb(seed: WorkspaceSnapshot): Promise<void> {
   }
 }
 
+let demoSeedVerified = false;
+
 export async function ensureDemoSeeded(): Promise<void> {
+  if (demoSeedVerified) return;
   const existing = await prisma.workspace.findUnique({
     where: { id: DEMO_IDS.workspaceId },
   });
-  if (existing) return;
+  if (existing) {
+    demoSeedVerified = true;
+    return;
+  }
   await seedSnapshotIntoDb(createDemoSeed());
+  demoSeedVerified = true;
 }
 
 export async function resetDemoWorkspace(): Promise<void> {
   const wsId = DEMO_IDS.workspaceId;
+  demoSeedVerified = false;
   await prisma.auditLog.deleteMany({ where: { workspaceId: wsId } });
   await prisma.proposedChange.deleteMany({ where: { workspaceId: wsId } });
   await prisma.message.deleteMany({ where: { workspaceId: wsId } });
@@ -327,6 +338,7 @@ export async function getRawSnapshot(
 
   const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId } });
   if (!workspace) {
+    demoSeedVerified = false;
     await ensureDemoSeeded();
     return getRawSnapshot(DEMO_IDS.workspaceId, DEMO_IDS.brandId);
   }
@@ -373,8 +385,22 @@ export async function getRawSnapshot(
     prisma.publishAttempt.findMany({ where: { workspaceId: workspace.id, brandId: bId }, orderBy: { attemptedAt: "desc" } }),
     prisma.landingPage.findMany({ where: { workspaceId: workspace.id, brandId: bId }, orderBy: { createdAt: "asc" } }),
     prisma.lead.findMany({ where: { workspaceId: workspace.id, brandId: bId }, orderBy: { createdAt: "desc" } }),
-    prisma.metricSnapshot.findMany({ where: { workspaceId: workspace.id, brandId: bId }, orderBy: { snapshotDate: "asc" } }),
-    prisma.insight.findMany({ where: { workspaceId: workspace.id, brandId: bId }, orderBy: { createdAt: "desc" } }),
+    prisma.metricSnapshot.findMany({
+      where: {
+        workspaceId: workspace.id,
+        brandId: bId,
+        ...(workspace.isDemo ? {} : { simulated: false }),
+      },
+      orderBy: { snapshotDate: "asc" },
+    }),
+    prisma.insight.findMany({
+      where: {
+        workspaceId: workspace.id,
+        brandId: bId,
+        ...(workspace.isDemo ? {} : { simulated: false }),
+      },
+      orderBy: { createdAt: "desc" },
+    }),
     prisma.agentRun.findMany({ where: { workspaceId: workspace.id, brandId: bId }, orderBy: { createdAt: "desc" } }),
     prisma.conversation.findMany({ where: { workspaceId: workspace.id, brandId: bId }, orderBy: { createdAt: "asc" } }),
     prisma.message.findMany({ where: { workspaceId: workspace.id, brandId: bId }, orderBy: { createdAt: "asc" } }),
@@ -1166,6 +1192,14 @@ export async function uploadDesignAssetAndRunQc(params: {
     metadata: { assetId: asset.id, version: nextAssetVersion, issues: qc.issues, flags: claimCheck.flags },
   });
 
+  if (allPassed) {
+    void sendTeamHandoffNotification({
+      title: "[Showcaller] Desain Lolos QC & Menunggu Approval",
+      detail: `${content.title} (v${nextContentVersion}) sudah lolos QC teknis oleh ${params.actorName}.`,
+      path: "/workspace/approval",
+    });
+  }
+
   return {
     ok: true as const,
     assetId: asset.id,
@@ -1523,75 +1557,86 @@ export async function executePublishAttempt(params: {
       rawResponse = metaRes.rawResponse;
       errorMessage = metaRes.errorMessage;
     }
-  } else if (!params.simulateTimeout && process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
-    const tgToken = process.env.TELEGRAM_BOT_TOKEN;
-    const tgChatId = process.env.TELEGRAM_CHAT_ID;
-    const textBody = [
-      `[Showcaller Live Publish - ${item.platform.toUpperCase()}]`,
-      item.title,
-      "",
-      item.copyText,
-      "",
-      `CTA: ${item.ctaText}`,
-      `Versi: v${item.version} (${item.versionHash})`,
-    ].join("\n");
-    try {
-      const tgRes = await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: tgChatId, text: textBody }),
-      });
-      const tgJson = (await tgRes.json()) as {
-        ok?: boolean;
-        result?: { message_id?: number; chat?: { username?: string } };
-        description?: string;
-      };
-      if (tgRes.ok && tgJson.ok && tgJson.result?.message_id) {
-        finalStatus = "TAYANG";
-        platformPostId = String(tgJson.result.message_id);
-        platformPostUrl = tgJson.result.chat?.username
-          ? `https://t.me/${tgJson.result.chat.username}/${tgJson.result.message_id}`
-          : null;
-        rawResponse = { ok: true, liveTelegram: true, messageId: tgJson.result.message_id };
-      } else {
-        finalStatus = "GAGAL";
-        errorMessage = tgJson.description ?? "Gagal mengirim ke Telegram Bot API.";
-        rawResponse = tgJson as Record<string, unknown>;
+  } else if (!params.simulateTimeout) {
+    const hasTelegram = Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID);
+    const hasDiscord = Boolean(process.env.DISCORD_WEBHOOK_URL);
+
+    if (hasTelegram) {
+      const tgToken = process.env.TELEGRAM_BOT_TOKEN!;
+      const tgChatId = process.env.TELEGRAM_CHAT_ID!;
+      const textBody = [
+        `[Showcaller Live Publish - ${item.platform.toUpperCase()}]`,
+        item.title,
+        "",
+        item.copyText,
+        "",
+        `CTA: ${item.ctaText}`,
+        `Versi: v${item.version} (${item.versionHash})`,
+      ].join("\n");
+      try {
+        const tgRes = await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chat_id: tgChatId, text: textBody }),
+        });
+        const tgJson = (await tgRes.json()) as {
+          ok?: boolean;
+          result?: { message_id?: number; chat?: { username?: string } };
+          description?: string;
+        };
+        if (tgRes.ok && tgJson.ok && tgJson.result?.message_id) {
+          finalStatus = "TAYANG";
+          platformPostId = String(tgJson.result.message_id);
+          platformPostUrl = tgJson.result.chat?.username
+            ? `https://t.me/${tgJson.result.chat.username}/${tgJson.result.message_id}`
+            : null;
+          rawResponse = { ...rawResponse, ok: true, liveTelegram: true, messageId: tgJson.result.message_id };
+        } else {
+          finalStatus = "GAGAL";
+          errorMessage = tgJson.description ?? "Gagal mengirim ke Telegram Bot API.";
+          rawResponse = { ...rawResponse, telegram: tgJson };
+        }
+      } catch (err) {
+        finalStatus = "TIDAK_PASTI";
+        errorMessage = err instanceof Error ? err.message : "Network error saat menghubungi Telegram.";
       }
-    } catch (err) {
-      finalStatus = "TIDAK_PASTI";
-      errorMessage = err instanceof Error ? err.message : "Network error saat menghubungi Telegram.";
     }
-  } else if (!params.simulateTimeout && process.env.DISCORD_WEBHOOK_URL) {
-    try {
-      const discRes = await fetch(process.env.DISCORD_WEBHOOK_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          content: `**[Showcaller Live Publish - ${item.platform.toUpperCase()}]** ${item.title}`,
-          embeds: [
-            {
-              title: item.title,
-              description: item.copyText,
-              color: 14232363,
-              fields: [
-                { name: "CTA", value: item.ctaText || "-", inline: true },
-                { name: "Versi", value: `v${item.version} (${item.versionHash})`, inline: true },
-              ],
-            },
-          ],
-        }),
-      });
-      if (discRes.ok) {
-        finalStatus = "TAYANG";
-        rawResponse = { ok: true, liveDiscordWebhook: true, status: discRes.status };
-      } else {
-        finalStatus = "GAGAL";
-        errorMessage = `Discord webhook mengembalikan HTTP ${discRes.status}.`;
+
+    if (hasDiscord) {
+      try {
+        const discRes = await fetch(process.env.DISCORD_WEBHOOK_URL!, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            content: `**[Showcaller Live Publish - ${item.platform.toUpperCase()}]** ${item.title}`,
+            embeds: [
+              {
+                title: item.title,
+                description: item.copyText,
+                color: 14232363,
+                fields: [
+                  { name: "CTA", value: item.ctaText || "-", inline: true },
+                  { name: "Versi", value: `v${item.version} (${item.versionHash})`, inline: true },
+                ],
+              },
+            ],
+          }),
+        });
+        if (discRes.ok) {
+          if (finalStatus !== "GAGAL" && finalStatus !== "TIDAK_PASTI") {
+            finalStatus = "TAYANG";
+          }
+          rawResponse = { ...rawResponse, ok: true, liveDiscordWebhook: true, discordStatus: discRes.status };
+        } else {
+          finalStatus = "GAGAL";
+          errorMessage = errorMessage
+            ? `${errorMessage} | Discord HTTP ${discRes.status}`
+            : `Discord webhook mengembalikan HTTP ${discRes.status}.`;
+        }
+      } catch (err) {
+        finalStatus = "TIDAK_PASTI";
+        errorMessage = err instanceof Error ? err.message : "Network error saat menghubungi Discord.";
       }
-    } catch (err) {
-      finalStatus = "TIDAK_PASTI";
-      errorMessage = err instanceof Error ? err.message : "Network error saat menghubungi Discord.";
     }
   }
 
@@ -2459,6 +2504,86 @@ export async function upsertProduct(params: {
   return { ok: true as const };
 }
 
+export async function deleteProduct(params: {
+  workspaceId?: string;
+  brandId?: string;
+  productId: string;
+  actorName: string;
+  actorRoles: MemberRole[];
+}) {
+  if (!canViewSensitiveFinance(params.actorRoles)) {
+    return {
+      ok: false as const,
+      statusCode: 403,
+      error: "Peran Designer tidak diizinkan menghapus produk katalog.",
+    };
+  }
+  const wsId = params.workspaceId ?? DEMO_IDS.workspaceId;
+  const bId = params.brandId ?? DEMO_IDS.brandId;
+
+  const existing = await prisma.product.findUnique({ where: { id: params.productId } });
+  if (!existing || existing.workspaceId !== wsId || existing.brandId !== bId) {
+    return { ok: false as const, statusCode: 404, error: "Produk tidak ditemukan." };
+  }
+
+  await prisma.product.delete({ where: { id: existing.id } });
+
+  await recordAuditLog({
+    workspaceId: wsId,
+    brandId: bId,
+    actorName: params.actorName,
+    actorRole: params.actorRoles[0] ?? "MARKETER",
+    action: "PRODUCT_DELETED",
+    entityType: "PRODUCT",
+    entityId: existing.id,
+    metadata: { name: existing.name },
+  });
+
+  return { ok: true as const };
+}
+
+export async function updateCampaignStatus(params: {
+  workspaceId?: string;
+  brandId?: string;
+  campaignId: string;
+  status: CampaignStatus;
+  actorName: string;
+  actorRoles: MemberRole[];
+}) {
+  if (!canViewSensitiveFinance(params.actorRoles)) {
+    return {
+      ok: false as const,
+      statusCode: 403,
+      error: "Peran Designer tidak diizinkan mengubah status campaign.",
+    };
+  }
+  const wsId = params.workspaceId ?? DEMO_IDS.workspaceId;
+  const bId = params.brandId ?? DEMO_IDS.brandId;
+
+  const camp = await prisma.campaign.findUnique({ where: { id: params.campaignId } });
+  if (!camp || camp.workspaceId !== wsId || camp.brandId !== bId) {
+    return { ok: false as const, statusCode: 404, error: "Campaign tidak ditemukan." };
+  }
+
+  await prisma.campaign.update({
+    where: { id: camp.id },
+    data: { status: params.status },
+  });
+
+  await recordAuditLog({
+    workspaceId: wsId,
+    brandId: bId,
+    actorName: params.actorName,
+    actorRole: params.actorRoles[0] ?? "MARKETER",
+    action: "CAMPAIGN_STATUS_UPDATED",
+    entityType: "CAMPAIGN",
+    entityId: camp.id,
+    metadata: { previousStatus: camp.status, nextStatus: params.status },
+  });
+
+  return { ok: true as const };
+}
+
 export async function toggleConnectedAccount(params: {
   workspaceId?: string;
   brandId?: string;
@@ -2588,18 +2713,39 @@ export async function inviteMember(params: {
   actorRoles: MemberRole[];
 }) {
   if (!canManageWorkspace(params.actorRoles)) {
-    return { ok: false as const, statusCode: 403, error: "Hanya Admin yang dapat mengundang anggota workspace." };
+    return {
+      ok: false as const,
+      statusCode: 403,
+      error: "Hanya Admin yang dapat mengundang anggota workspace.",
+    };
   }
   const wsId = params.workspaceId ?? DEMO_IDS.workspaceId;
   const bId = params.brandId ?? DEMO_IDS.brandId;
+  const normalizedEmail = params.email.trim().toLowerCase();
+  const normalizedName = params.fullName.trim();
 
-  let user = await prisma.user.findUnique({ where: { email: params.email.toLowerCase() } });
+  const existingActive = await prisma.membership.findFirst({
+    where: {
+      workspaceId: wsId,
+      userEmail: normalizedEmail,
+      status: "ACTIVE",
+    },
+  });
+  if (existingActive) {
+    return {
+      ok: false as const,
+      statusCode: 409,
+      error: "Email ini sudah terdaftar sebagai anggota aktif di workspace ini.",
+    };
+  }
+
+  let user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
   if (!user) {
     user = await prisma.user.create({
       data: {
         id: `usr-${nanoid(8)}`,
-        email: params.email.toLowerCase(),
-        fullName: params.fullName,
+        email: normalizedEmail,
+        fullName: normalizedName,
         passwordHash: null,
       },
     });
@@ -2610,7 +2756,7 @@ export async function inviteMember(params: {
       id: `mem-${nanoid(8)}`,
       workspaceId: wsId,
       userId: user.id,
-      userName: params.fullName,
+      userName: normalizedName,
       userEmail: user.email,
       rolesJson: JSON.stringify(params.roles),
       status: "ACTIVE",
@@ -2628,13 +2774,23 @@ export async function inviteMember(params: {
     metadata: { email: user.email, roles: params.roles },
   });
 
-  return { ok: true as const, membershipId: membership.id };
+  return {
+    ok: true as const,
+    membershipId: membership.id,
+    userId: user.id,
+    email: user.email,
+    fullName: normalizedName,
+    workspaceId: wsId,
+    brandId: bId,
+    hasPassword: Boolean(user.passwordHash),
+  };
 }
 
 export async function revokeMembership(params: {
   workspaceId?: string;
   brandId?: string;
   membershipId: string;
+  actorUserId?: string;
   actorName: string;
   actorRoles: MemberRole[];
 }) {
@@ -2647,6 +2803,13 @@ export async function revokeMembership(params: {
   const mem = await prisma.membership.findUnique({ where: { id: params.membershipId } });
   if (!mem || mem.workspaceId !== wsId) {
     return { ok: false as const, statusCode: 404, error: "Keanggotaan tidak ditemukan." };
+  }
+  if (mem.id === "mem-owner" || (params.actorUserId && mem.userId === params.actorUserId)) {
+    return {
+      ok: false as const,
+      statusCode: 400,
+      error: "Anda tidak dapat mencabut akses akun Anda sendiri.",
+    };
   }
 
   await prisma.membership.update({
@@ -2663,6 +2826,67 @@ export async function revokeMembership(params: {
     entityType: "MEMBERSHIP",
     entityId: mem.id,
     metadata: { userEmail: mem.userEmail },
+  });
+
+  return { ok: true as const };
+}
+
+export async function updateMembershipRoles(params: {
+  workspaceId?: string;
+  brandId?: string;
+  membershipId: string;
+  roles: MemberRole[];
+  actorUserId?: string;
+  actorName: string;
+  actorRoles: MemberRole[];
+}) {
+  if (!canManageWorkspace(params.actorRoles)) {
+    return {
+      ok: false as const,
+      statusCode: 403,
+      error: "Hanya Admin yang dapat mengubah peran anggota.",
+    };
+  }
+  const wsId = params.workspaceId ?? DEMO_IDS.workspaceId;
+  const bId = params.brandId ?? DEMO_IDS.brandId;
+
+  const mem = await prisma.membership.findUnique({ where: { id: params.membershipId } });
+  if (!mem || mem.workspaceId !== wsId) {
+    return { ok: false as const, statusCode: 404, error: "Keanggotaan tidak ditemukan." };
+  }
+  if (mem.status !== "ACTIVE") {
+    return {
+      ok: false as const,
+      statusCode: 400,
+      error: "Peran hanya dapat diubah untuk anggota berstatus ACTIVE.",
+    };
+  }
+  if (
+    params.actorUserId &&
+    mem.userId === params.actorUserId &&
+    !params.roles.includes("ADMIN")
+  ) {
+    return {
+      ok: false as const,
+      statusCode: 400,
+      error: "Anda tidak dapat menghapus peran ADMIN dari akun Anda sendiri.",
+    };
+  }
+
+  await prisma.membership.update({
+    where: { id: mem.id },
+    data: { rolesJson: JSON.stringify(params.roles) },
+  });
+
+  await recordAuditLog({
+    workspaceId: wsId,
+    brandId: bId,
+    actorName: params.actorName,
+    actorRole: params.actorRoles[0] ?? "ADMIN",
+    action: "MEMBER_ROLES_UPDATED",
+    entityType: "MEMBERSHIP",
+    entityId: mem.id,
+    metadata: { userEmail: mem.userEmail, roles: params.roles },
   });
 
   return { ok: true as const };
@@ -2751,7 +2975,7 @@ async function provisionUserWorkspace(params: {
       platform: "whatsapp",
       handle: "+62812-0000-0000",
       mode: "SANDBOX",
-      scope: "Simulasi broadcast & estimasi biaya opt-in.",
+      scope: "Broadcast WhatsApp Business & pencatatan opt-in pelanggan.",
     },
   ];
 
@@ -2963,4 +3187,181 @@ export async function authenticateUser(email: string, password: string) {
       roles: parseJson<MemberRole[]>(membership.rolesJson, ["MARKETER"]),
     },
   };
+}
+
+export async function getInviteDetails(token: string) {
+  const payload = verifyInviteToken(token);
+  if (!payload) {
+    return {
+      ok: false as const,
+      statusCode: 400,
+      error: "Link undangan tidak valid atau sudah kedaluwarsa.",
+    };
+  }
+
+  const [membership, workspace, brand, user] = await Promise.all([
+    prisma.membership.findUnique({ where: { id: payload.membershipId } }),
+    prisma.workspace.findUnique({ where: { id: payload.workspaceId } }),
+    prisma.brand.findUnique({ where: { id: payload.brandId } }),
+    prisma.user.findUnique({ where: { id: payload.userId } }),
+  ]);
+
+  if (
+    !membership ||
+    !workspace ||
+    !brand ||
+    !user ||
+    membership.workspaceId !== payload.workspaceId ||
+    membership.userId !== payload.userId
+  ) {
+    return {
+      ok: false as const,
+      statusCode: 404,
+      error: "Data undangan workspace tidak ditemukan.",
+    };
+  }
+
+  if (membership.status !== "ACTIVE") {
+    return {
+      ok: false as const,
+      statusCode: 403,
+      error: "Undangan ini sudah dicabut oleh Admin workspace.",
+    };
+  }
+
+  return {
+    ok: true as const,
+    invite: {
+      membershipId: membership.id,
+      workspaceId: workspace.id,
+      workspaceName: workspace.name,
+      brandId: brand.id,
+      brandName: brand.name,
+      email: user.email,
+      fullName: membership.userName || user.fullName,
+      roles: parseJson<MemberRole[]>(membership.rolesJson, ["MARKETER"]),
+      hasPassword: Boolean(user.passwordHash),
+      expiresAt: new Date(payload.exp).toISOString(),
+    },
+  };
+}
+
+export async function acceptWorkspaceInvite(params: {
+  token: string;
+  password: string;
+  fullName?: string;
+}) {
+  const details = await getInviteDetails(params.token);
+  if (!details.ok) {
+    return details;
+  }
+
+  const { invite } = details;
+  const user = await prisma.user.findUnique({ where: { email: invite.email } });
+  if (!user) {
+    return {
+      ok: false as const,
+      statusCode: 404,
+      error: "Akun undangan tidak ditemukan.",
+    };
+  }
+
+  let resolvedName = user.fullName || invite.fullName;
+
+  if (!user.passwordHash) {
+    const pw = params.password;
+    if (pw.length < 8 || !/[a-zA-Z]/.test(pw) || !/[0-9]/.test(pw)) {
+      return {
+        ok: false as const,
+        statusCode: 400,
+        error: "Password minimal 8 karakter serta mengandung huruf dan angka.",
+      };
+    }
+
+    const trimmedName = params.fullName?.trim();
+    if (trimmedName && trimmedName.length >= 2) {
+      resolvedName = trimmedName;
+    }
+
+    const passwordHash = await bcrypt.hash(pw, 10);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash,
+        fullName: resolvedName,
+      },
+    });
+
+    if (trimmedName && trimmedName.length >= 2) {
+      await prisma.membership.update({
+        where: { id: invite.membershipId },
+        data: { userName: resolvedName },
+      });
+    }
+  } else {
+    const match = await bcrypt.compare(params.password, user.passwordHash);
+    if (!match) {
+      return {
+        ok: false as const,
+        statusCode: 401,
+        error:
+          "Password akun Anda salah. Masukkan password akun Showcaller Anda yang sudah terdaftar.",
+      };
+    }
+  }
+
+  await recordAuditLog({
+    workspaceId: invite.workspaceId,
+    brandId: invite.brandId,
+    actorName: resolvedName,
+    actorRole: invite.roles[0] ?? "MARKETER",
+    action: "MEMBER_INVITE_ACCEPTED",
+    entityType: "MEMBERSHIP",
+    entityId: invite.membershipId,
+    metadata: { email: user.email, roles: invite.roles },
+  });
+
+  return {
+    ok: true as const,
+    user: {
+      id: user.id,
+      email: user.email,
+      fullName: resolvedName,
+      workspaceId: invite.workspaceId,
+      brandId: invite.brandId,
+      roles: invite.roles,
+    },
+  };
+}
+
+export async function listUserWorkspaces(userId: string) {
+  const memberships = await prisma.membership.findMany({
+    where: { userId, status: "ACTIVE" },
+    orderBy: { createdAt: "asc" },
+  });
+
+  const results: Array<{
+    workspaceId: string;
+    workspaceName: string;
+    brandId: string;
+    brandName: string;
+    roles: MemberRole[];
+  }> = [];
+
+  for (const mem of memberships) {
+    const [workspace, brand] = await Promise.all([
+      prisma.workspace.findUnique({ where: { id: mem.workspaceId } }),
+      prisma.brand.findFirst({ where: { workspaceId: mem.workspaceId } }),
+    ]);
+    if (!workspace || !brand) continue;
+    results.push({
+      workspaceId: workspace.id,
+      workspaceName: workspace.name,
+      brandId: brand.id,
+      brandName: brand.name,
+      roles: parseJson<MemberRole[]>(mem.rolesJson, ["MARKETER"]),
+    });
+  }
+
+  return results;
 }

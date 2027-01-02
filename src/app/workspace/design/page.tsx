@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AlertTriangle, CheckCircle2, ImageIcon, RefreshCw, Upload, XCircle } from "lucide-react";
 import { useDemo } from "@/components/DemoProvider";
 import { fmtWib } from "@/lib/format";
+import { getRoleCapabilities } from "@/lib/security/role-ui";
 import type { ContentStatus } from "@/lib/types";
 
 const TASK_STATUS_STYLES: Partial<Record<ContentStatus, string>> = {
@@ -22,6 +23,7 @@ export default function DesignTasksPage() {
     basePath,
     apiHeaders,
     persona,
+    actorRoles,
     snapshot,
     loading,
     error,
@@ -29,7 +31,10 @@ export default function DesignTasksPage() {
     setPersona,
     refreshState,
   } = useDemo();
+  const caps = getRoleCapabilities(actorRoles);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTION" | "DONE">("ALL");
+  const [campaignFilter, setCampaignFilter] = useState<string>("ALL");
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   if (loading && !snapshot) {
@@ -161,7 +166,7 @@ export default function DesignTasksPage() {
           </p>
         </div>
 
-        {mode === "demo" && persona !== "DESIGNER" && persona !== "OWNER" && (
+        {mode === "demo" && !caps.canUploadDesign && (
           <button
             type="button"
             onClick={() => setPersona("DESIGNER")}
@@ -201,8 +206,82 @@ export default function DesignTasksPage() {
           </Link>
         </div>
       ) : (
-        <div className="space-y-6">
-          {snapshot.designTasks.map((task) => {
+        (() => {
+          const filteredTasks = snapshot.designTasks.filter((t) => {
+            if (campaignFilter !== "ALL" && t.campaignId !== campaignFilter) return false;
+            const needsAction = t.status === "MENUNGGU_DESIGN" || t.status === "PERLU_REVISI";
+            if (statusFilter === "ACTION") return needsAction;
+            if (statusFilter === "DONE") return !needsAction;
+            return true;
+          });
+
+          return (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[2px] border border-border bg-surface px-4 py-3 text-xs">
+                <div role="group" aria-label="Filter status tugas design" className="flex flex-wrap gap-1.5">
+                  {[
+                    { key: "ALL", label: "Semua" },
+                    { key: "ACTION", label: "Perlu Aksi" },
+                    { key: "DONE", label: "Selesai / Approval" },
+                  ].map((tab) => {
+                    const active = statusFilter === tab.key;
+                    return (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setStatusFilter(tab.key as "ALL" | "ACTION" | "DONE")}
+                        className={`min-h-[38px] rounded-[2px] border px-3 py-1.5 font-mono font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring ${
+                          active
+                            ? "border-ink bg-ink text-accent-foreground"
+                            : "border-border-strong bg-background text-foreground hover:border-ink"
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <label htmlFor="design-campaign-filter" className="font-mono text-muted-foreground">
+                    Campaign:
+                  </label>
+                  <select
+                    id="design-campaign-filter"
+                    value={campaignFilter}
+                    onChange={(e) => setCampaignFilter(e.target.value)}
+                    className="min-h-[38px] rounded-[2px] border border-border-strong bg-input px-2.5 py-1 text-foreground focus:outline-none focus:border-primary"
+                  >
+                    <option value="ALL">Semua Campaign</option>
+                    {snapshot.campaigns.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {filteredTasks.length === 0 ? (
+                <div className="editorial-frame bg-surface p-6 text-xs text-muted-foreground space-y-2">
+                  <p className="font-semibold text-foreground">
+                    Tidak ada tugas design yang cocok dengan filter aktif.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter("ALL");
+                      setCampaignFilter("ALL");
+                    }}
+                    className="font-mono font-semibold text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    Reset Filter
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {filteredTasks.map((task) => {
             const content = snapshot.contentItems.find((c) => c.id === task.contentItemId);
             const asset = content?.assetId
               ? snapshot.assets.find((a) => a.id === content.assetId)
@@ -330,42 +409,58 @@ export default function DesignTasksPage() {
                 )}
 
                 <div className="px-5 py-3.5 border-t border-border bg-surface-subtle/30 flex flex-wrap items-center gap-2.5 text-xs">
-                  <label className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-[2px] border border-border-strong bg-surface px-3.5 py-2 font-semibold text-foreground hover:border-ink cursor-pointer focus-within:outline-2 focus-within:outline-ring">
-                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Upload Gambar Asli (JPEG/PNG)</span>
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      className="sr-only"
-                      disabled={busyTaskId === task.id}
-                      onChange={(e) =>
-                        void handleRealFileUpload(task.id, e.target.files?.[0] ?? null)
-                      }
-                    />
-                  </label>
+                  {caps.canUploadDesign ? (
+                    <>
+                      <label className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-[2px] border border-border-strong bg-surface px-3.5 py-2 font-semibold text-foreground hover:border-ink cursor-pointer focus-within:outline-2 focus-within:outline-ring">
+                        <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Upload Gambar Asli (JPEG/PNG)</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="sr-only"
+                          disabled={busyTaskId === task.id}
+                          onChange={(e) =>
+                            void handleRealFileUpload(task.id, e.target.files?.[0] ?? null)
+                          }
+                        />
+                      </label>
 
-                  <button
-                    type="button"
-                    disabled={busyTaskId === task.id}
-                    onClick={() => void runFixtureUpload(task.id, "fail_1x1_png")}
-                    className="min-h-[44px] sm:min-h-[38px] rounded-[2px] border border-destructive/40 bg-surface px-3.5 py-2 font-semibold text-destructive hover:bg-destructive/10 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
-                  >
-                    Uji Gagal QC (1:1 PNG)
-                  </button>
+                      {mode === "demo" && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busyTaskId === task.id}
+                            onClick={() => void runFixtureUpload(task.id, "fail_1x1_png")}
+                            className="min-h-[44px] sm:min-h-[38px] rounded-[2px] border border-destructive/40 bg-surface px-3.5 py-2 font-semibold text-destructive hover:bg-destructive/10 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+                          >
+                            Uji Gagal QC (1:1 PNG)
+                          </button>
 
-                  <button
-                    type="button"
-                    disabled={busyTaskId === task.id}
-                    onClick={() => void runFixtureUpload(task.id, "pass_4x5_jpeg")}
-                    className="neo-btn min-h-[44px] sm:min-h-[38px] bg-primary px-4 py-2 font-bold text-primary-foreground disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
-                  >
-                    Uji Lolos QC (4:5 JPEG)
-                  </button>
+                          <button
+                            type="button"
+                            disabled={busyTaskId === task.id}
+                            onClick={() => void runFixtureUpload(task.id, "pass_4x5_jpeg")}
+                            className="neo-btn min-h-[44px] sm:min-h-[38px] bg-primary px-4 py-2 font-bold text-primary-foreground disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+                          >
+                            Uji Lolos QC (4:5 JPEG)
+                          </button>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground font-mono">
+                      Upload aset visual hanya untuk peran Designer atau Owner / Admin.
+                    </span>
+                  )}
                 </div>
               </section>
             );
           })}
-        </div>
+                </div>
+              )}
+            </div>
+          );
+        })()
       )}
     </div>
   );

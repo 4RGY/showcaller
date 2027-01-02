@@ -475,3 +475,81 @@ export async function publishInstagramViaMeta(
     };
   }
 }
+
+export interface MetaMediaInsightsResult {
+  ok: boolean;
+  impressions: number | null;
+  reach: number | null;
+  likes: number | null;
+  comments: number | null;
+  error?: string;
+}
+
+export async function fetchInstagramMediaInsights(
+  params: { config: MetaConfig; mediaId: string },
+  fetchFn: typeof fetch = fetch
+): Promise<MetaMediaInsightsResult> {
+  try {
+    const mediaRes = await fetchFn(
+      `${params.config.baseUrl}/${encodeURIComponent(params.mediaId)}?fields=like_count,comments_count`,
+      {
+        method: "GET",
+        headers: { Authorization: `Bearer ${params.config.accessToken}` },
+      }
+    );
+    const mediaJson = (await mediaRes.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!mediaRes.ok) {
+      return {
+        ok: false,
+        impressions: null,
+        reach: null,
+        likes: null,
+        comments: null,
+        error: extractMetaErrorMessage(mediaJson, "Gagal membaca data media Instagram."),
+      };
+    }
+
+    const likes = typeof mediaJson.like_count === "number" ? mediaJson.like_count : null;
+    const comments =
+      typeof mediaJson.comments_count === "number" ? mediaJson.comments_count : null;
+
+    let impressions: number | null = null;
+    let reach: number | null = null;
+
+    const insightsRes = await fetchFn(
+      `${params.config.baseUrl}/${encodeURIComponent(params.mediaId)}/insights?metric=impressions,reach`,
+      {
+        method: "GET",
+        headers: { Authorization: `Bearer ${params.config.accessToken}` },
+      }
+    );
+    if (insightsRes.ok) {
+      const insightsJson = (await insightsRes.json().catch(() => ({}))) as {
+        data?: Array<{ name?: string; values?: Array<{ value?: number }> }>;
+      };
+      for (const row of insightsJson.data ?? []) {
+        const val = row.values?.[0]?.value;
+        if (typeof val !== "number") continue;
+        if (row.name === "impressions") impressions = val;
+        if (row.name === "reach") reach = val;
+      }
+    }
+
+    return {
+      ok: true,
+      impressions,
+      reach,
+      likes,
+      comments,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      impressions: null,
+      reach: null,
+      likes: null,
+      comments: null,
+      error: err instanceof Error ? err.message : "Network error saat menarik insights Meta.",
+    };
+  }
+}

@@ -97,11 +97,12 @@ export async function resolveActiveActor(
         actorRoles: session.roles,
         workspaceId: session.workspaceId,
         brandId: session.brandId,
-        persona: session.roles.includes("APPROVER")
-          ? "OWNER"
-          : session.roles.includes("DESIGNER")
-            ? "DESIGNER"
-            : "MARKETER",
+        persona:
+          session.roles.includes("ADMIN") || session.roles.includes("APPROVER")
+            ? "OWNER"
+            : session.roles.includes("DESIGNER")
+              ? "DESIGNER"
+              : "MARKETER",
       };
     }
   }

@@ -4,6 +4,7 @@ import { bacaJson } from "@/lib/http";
 import { resolveActiveActor } from "@/lib/security/session";
 import {
   createConnectedAccount,
+  deleteProduct,
   getWorkspaceSnapshotForRoles,
   toggleConnectedAccount,
   updateBrandProfile,
@@ -33,6 +34,11 @@ const BrandActionSchema = z.discriminatedUnion("action", [
     stock: z.number().int().min(0).nullable(),
     dailyCapacity: z.number().int().min(0).nullable(),
     promoTerms: z.string().default(""),
+  }),
+  z.object({
+    action: z.literal("deleteProduct"),
+    role: z.enum(["OWNER", "MARKETER", "DESIGNER"]).optional(),
+    productId: z.string().min(1),
   }),
   z.object({
     action: z.literal("toggleAccount"),
@@ -93,6 +99,15 @@ export async function POST(req: Request) {
       stock: data.stock,
       dailyCapacity: data.dailyCapacity,
       promoTerms: data.promoTerms,
+      actorName: actor.actorName,
+      actorRoles: actor.actorRoles,
+    });
+    if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.statusCode });
+  } else if (data.action === "deleteProduct") {
+    const res = await deleteProduct({
+      workspaceId: actor.workspaceId,
+      brandId: actor.brandId,
+      productId: data.productId,
       actorName: actor.actorName,
       actorRoles: actor.actorRoles,
     });

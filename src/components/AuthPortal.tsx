@@ -41,7 +41,7 @@ function GoogleMarkIcon() {
   );
 }
 
-function GoogleAuthButton({
+const GoogleAuthButton = React.memo(function GoogleAuthButton({
   from,
   enabled,
 }: {
@@ -85,7 +85,7 @@ function GoogleAuthButton({
       )}
     </div>
   );
-}
+});
 
 const CONTROL_ROWS = [
   { label: "Guardrail", value: "Margin & Stok Aktif" },
@@ -93,11 +93,113 @@ const CONTROL_ROWS = [
   { label: "Isolasi", value: "Terpisah dari Demo" },
 ];
 
+const AuthAside = React.memo(function AuthAside({
+  mode,
+  wipeKey,
+}: {
+  mode: "login" | "register";
+  wipeKey: number;
+}) {
+  return (
+    <aside className="lg:col-span-5 bg-surface-subtle border-b lg:border-b-0 lg:border-r border-ink px-6 sm:px-10 lg:px-11 py-5 lg:py-7 flex flex-col justify-between gap-6">
+      <div className="flex items-center justify-between gap-4">
+        <Link href="/" className="flex items-center gap-3.5 min-w-0">
+          <ShowcallerMark variant="brand" size="lg" />
+          <div className="min-w-0">
+            <span className="font-display text-lg sm:text-xl font-bold uppercase tracking-tight text-foreground leading-none block">
+              Showcaller
+            </span>
+            <span className="text-xs sm:text-[13px] text-muted-foreground mt-1 block">
+              Your friendly social media buddy.
+            </span>
+          </div>
+        </Link>
+
+        <div className="lg:hidden">
+          <ThemeToggle />
+        </div>
+      </div>
+
+      <div className="hidden lg:flex flex-col gap-6 my-auto">
+        {/* Static Headline with Block-Reveal Wipe Curtain */}
+        <div className="relative overflow-hidden py-1 grid">
+          <h2
+            aria-hidden={mode !== "login"}
+            className={`col-start-1 row-start-1 font-display text-3xl xl:text-4xl font-bold tracking-tight text-foreground leading-[1.1] transition-opacity duration-75 delay-[175ms] motion-reduce:transition-none motion-reduce:delay-0 ${
+              mode === "login" ? "opacity-100" : "opacity-0 pointer-events-none select-none"
+            }`}
+          >
+            Kembali ke ruang kendali{" "}
+            <span className="text-primary">tim kamu.</span>
+          </h2>
+          <h2
+            aria-hidden={mode !== "register"}
+            className={`col-start-1 row-start-1 font-display text-3xl xl:text-4xl font-bold tracking-tight text-foreground leading-[1.1] transition-opacity duration-75 delay-[175ms] motion-reduce:transition-none motion-reduce:delay-0 ${
+              mode === "register" ? "opacity-100" : "opacity-0 pointer-events-none select-none"
+            }`}
+          >
+            Satu ruang kerja bersih{" "}
+            <span className="text-primary">untuk brand kamu.</span>
+          </h2>
+
+          {wipeKey > 0 && (
+            <span
+              key={wipeKey}
+              aria-hidden="true"
+              className="block-reveal-bar pointer-events-none absolute inset-0 z-10 bg-primary"
+            />
+          )}
+        </div>
+
+        {/* Visual Status Anchor */}
+        <div className="editorial-frame bg-surface overflow-hidden">
+          <div className="border-b border-ink bg-surface-subtle px-4 py-2.5 flex items-center justify-between text-xs font-mono">
+            <span className="text-muted-foreground uppercase tracking-wider">
+              Live Control Room
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-success font-semibold">
+              <Lock className="h-3 w-3" />
+              TERISOLASI
+            </span>
+          </div>
+          <div className="divide-y divide-border">
+            {CONTROL_ROWS.map((row) => (
+              <div
+                key={row.label}
+                className="px-4 py-3 flex items-center justify-between gap-3 text-xs sm:text-sm"
+              >
+                <span className="font-mono text-muted-foreground">{row.label}</span>
+                <span className="font-medium text-foreground inline-flex items-center gap-1.5 tabular-nums">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-primary shrink-0" />
+                  {row.value}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="hidden lg:flex items-center justify-between gap-3 pt-4 border-t border-border text-xs sm:text-sm">
+        <span className="text-muted-foreground">Mau coba tanpa akun?</span>
+        <Link
+          href="/demo/dashboard"
+          className="font-mono font-semibold text-primary hover:underline shrink-0"
+        >
+          Buka Demo Sandbox
+        </Link>
+      </div>
+    </aside>
+  );
+});
+
 export function AuthPortal({ initialMode, googleEnabled }: AuthPortalProps) {
   const [mode, setMode] = useState<"login" | "register">(initialMode);
-  const [displayMode, setDisplayMode] = useState<"login" | "register">(initialMode);
   const [wipeKey, setWipeKey] = useState(0);
-  const wipeTimerRef = useRef<number | null>(null);
+  const historyTimerRef = useRef<number | null>(null);
+  const inertTimerRef = useRef<number | null>(null);
+  const initialRenderRef = useRef(true);
+  const loginSlideRef = useRef<HTMLDivElement | null>(null);
+  const registerSlideRef = useRef<HTMLDivElement | null>(null);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -125,38 +227,69 @@ export function AuthPortal({ initialMode, googleEnabled }: AuthPortalProps) {
     }
 
     return () => {
-      if (wipeTimerRef.current !== null) {
-        window.clearTimeout(wipeTimerRef.current);
+      if (historyTimerRef.current !== null) {
+        window.clearTimeout(historyTimerRef.current);
+      }
+      if (inertTimerRef.current !== null) {
+        window.clearTimeout(inertTimerRef.current);
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (inertTimerRef.current !== null) {
+      window.clearTimeout(inertTimerRef.current);
+      inertTimerRef.current = null;
+    }
+
+    const applyInert = () => {
+      if (loginSlideRef.current) loginSlideRef.current.inert = mode !== "login";
+      if (registerSlideRef.current) registerSlideRef.current.inert = mode !== "register";
+    };
+
+    if (initialRenderRef.current) {
+      initialRenderRef.current = false;
+      applyInert();
+      return;
+    }
+
+    inertTimerRef.current = window.setTimeout(() => {
+      applyInert();
+      inertTimerRef.current = null;
+    }, 400);
+
+    return () => {
+      if (inertTimerRef.current !== null) {
+        window.clearTimeout(inertTimerRef.current);
+        inertTimerRef.current = null;
+      }
+    };
+  }, [mode]);
 
   const switchMode = (next: "login" | "register") => {
     if (next === mode) return;
     setMode(next);
     setError(null);
 
-    if (wipeTimerRef.current !== null) {
-      window.clearTimeout(wipeTimerRef.current);
-    }
-
     const reducedMotion =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    if (reducedMotion) {
-      setDisplayMode(next);
-    } else {
+    if (!reducedMotion) {
       setWipeKey((k) => k + 1);
-      wipeTimerRef.current = window.setTimeout(() => {
-        setDisplayMode(next);
-        wipeTimerRef.current = null;
-      }, 210);
     }
 
     const nextPath = next === "login" ? "/masuk" : "/daftar";
+    if (historyTimerRef.current !== null) {
+      window.clearTimeout(historyTimerRef.current);
+      historyTimerRef.current = null;
+    }
     if (typeof window !== "undefined" && window.location.pathname !== nextPath) {
-      window.history.replaceState(null, "", nextPath);
+      historyTimerRef.current = window.setTimeout(() => {
+        if (window.location.pathname !== nextPath) {
+          window.history.replaceState(null, "", nextPath);
+        }
+        historyTimerRef.current = null;
+      }, 500);
     }
   };
 
@@ -205,89 +338,7 @@ export function AuthPortal({ initialMode, googleEnabled }: AuthPortalProps) {
   return (
     <div className="paper-grain min-h-screen lg:h-dvh lg:overflow-hidden bg-background text-foreground grid grid-cols-1 lg:grid-cols-12">
       {/* Left Panel: Ringkas, Visual, Block-Reveal Headline */}
-      <aside className="lg:col-span-5 bg-surface-subtle border-b lg:border-b-0 lg:border-r border-ink px-6 sm:px-10 lg:px-11 py-5 lg:py-7 flex flex-col justify-between gap-6">
-        <div className="flex items-center justify-between gap-4">
-          <Link href="/" className="flex items-center gap-3.5 min-w-0">
-            <ShowcallerMark variant="brand" size="lg" />
-            <div className="min-w-0">
-              <span className="font-display text-lg sm:text-xl font-bold uppercase tracking-tight text-foreground leading-none block">
-                Showcaller
-              </span>
-              <span className="text-xs sm:text-[13px] text-muted-foreground mt-1 block">
-                Your friendly social media buddy.
-              </span>
-            </div>
-          </Link>
-
-          <div className="lg:hidden">
-            <ThemeToggle />
-          </div>
-        </div>
-
-        <div className="hidden lg:flex flex-col gap-6 my-auto">
-          {/* Static Headline with Block-Reveal Wipe Curtain */}
-          <div className="relative overflow-hidden py-1">
-            <h2 className="font-display text-3xl xl:text-4xl font-bold tracking-tight text-foreground leading-[1.1]">
-              {displayMode === "login" ? (
-                <>
-                  Kembali ke ruang kendali{" "}
-                  <span className="text-primary">tim kamu.</span>
-                </>
-              ) : (
-                <>
-                  Satu ruang kerja bersih{" "}
-                  <span className="text-primary">untuk brand kamu.</span>
-                </>
-              )}
-            </h2>
-
-            {wipeKey > 0 && (
-              <span
-                key={wipeKey}
-                aria-hidden="true"
-                className="block-reveal-bar pointer-events-none absolute inset-0 z-10 bg-primary"
-              />
-            )}
-          </div>
-
-          {/* Visual Status Anchor */}
-          <div className="editorial-frame bg-surface overflow-hidden">
-            <div className="border-b border-ink bg-surface-subtle px-4 py-2.5 flex items-center justify-between text-xs font-mono">
-              <span className="text-muted-foreground uppercase tracking-wider">
-                Live Control Room
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-success font-semibold">
-                <Lock className="h-3 w-3" />
-                TERISOLASI
-              </span>
-            </div>
-            <div className="divide-y divide-border">
-              {CONTROL_ROWS.map((row) => (
-                <div
-                  key={row.label}
-                  className="px-4 py-3 flex items-center justify-between gap-3 text-xs sm:text-sm"
-                >
-                  <span className="font-mono text-muted-foreground">{row.label}</span>
-                  <span className="font-medium text-foreground inline-flex items-center gap-1.5 tabular-nums">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-primary shrink-0" />
-                    {row.value}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="hidden lg:flex items-center justify-between gap-3 pt-4 border-t border-border text-xs sm:text-sm">
-          <span className="text-muted-foreground">Mau coba tanpa akun?</span>
-          <Link
-            href="/demo/dashboard"
-            className="font-mono font-semibold text-primary hover:underline shrink-0"
-          >
-            Buka Demo Sandbox
-          </Link>
-        </div>
-      </aside>
+      <AuthAside mode={mode} wipeKey={wipeKey} />
 
       {/* Right Panel: Form Canvas with True 2-Slide Track */}
       <main className="lg:col-span-7 flex flex-col min-h-0 lg:h-dvh lg:overflow-hidden">
@@ -314,9 +365,11 @@ export function AuthPortal({ initialMode, googleEnabled }: AuthPortalProps) {
             >
               <span
                 aria-hidden="true"
-                className={`pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-[2px] border border-border-strong bg-surface transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-                  mode === "register" ? "translate-x-full" : "translate-x-0"
-                }`}
+                style={{
+                  transform:
+                    mode === "register" ? "translate3d(100%, 0, 0)" : "translate3d(0, 0, 0)",
+                }}
+                className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-[2px] border border-border-strong bg-surface will-change-transform transition-[transform] duration-[380ms] ease-[cubic-bezier(0.25,1,0.5,1)] motion-reduce:transition-none"
               />
               <button
                 type="button"
@@ -347,19 +400,19 @@ export function AuthPortal({ initialMode, googleEnabled }: AuthPortalProps) {
             </div>
 
             {/* Locked-Height Horizontal Sliding Card (0px height jump) */}
-            <div className="editorial-frame bg-surface overflow-hidden">
+            <div className="editorial-frame bg-surface overflow-hidden [contain:layout_paint]">
               <div
-                className={`flex w-[200%] items-stretch transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-                  mode === "register" ? "-translate-x-1/2" : "translate-x-0"
-                }`}
+                style={{
+                  transform:
+                    mode === "register" ? "translate3d(-50%, 0, 0)" : "translate3d(0, 0, 0)",
+                }}
+                className="flex w-[200%] items-stretch will-change-transform transition-[transform] duration-[380ms] ease-[cubic-bezier(0.25,1,0.5,1)] motion-reduce:transition-none"
               >
                 {/* Slide 1: Login */}
                 <div
                   aria-hidden={mode !== "login"}
-                  ref={(el) => {
-                    if (el) el.inert = mode !== "login";
-                  }}
-                  className={`w-1/2 shrink-0 p-5 sm:px-6 sm:py-5 flex flex-col justify-between gap-3.5 transition-opacity duration-300 ${
+                  ref={loginSlideRef}
+                  className={`w-1/2 shrink-0 p-5 sm:px-6 sm:py-5 flex flex-col justify-between gap-3.5 will-change-[opacity] transition-opacity duration-[380ms] ease-[cubic-bezier(0.25,1,0.5,1)] [backface-visibility:hidden] ${
                     mode === "login" ? "opacity-100" : "opacity-0 pointer-events-none"
                   }`}
                 >
@@ -482,10 +535,8 @@ export function AuthPortal({ initialMode, googleEnabled }: AuthPortalProps) {
                 {/* Slide 2: Register */}
                 <div
                   aria-hidden={mode !== "register"}
-                  ref={(el) => {
-                    if (el) el.inert = mode !== "register";
-                  }}
-                  className={`w-1/2 shrink-0 p-5 sm:px-6 sm:py-5 flex flex-col justify-between gap-3.5 transition-opacity duration-300 ${
+                  ref={registerSlideRef}
+                  className={`w-1/2 shrink-0 p-5 sm:px-6 sm:py-5 flex flex-col justify-between gap-3.5 will-change-[opacity] transition-opacity duration-[380ms] ease-[cubic-bezier(0.25,1,0.5,1)] [backface-visibility:hidden] ${
                     mode === "register" ? "opacity-100" : "opacity-0 pointer-events-none"
                   }`}
                 >
@@ -495,7 +546,7 @@ export function AuthPortal({ initialMode, googleEnabled }: AuthPortalProps) {
                         Buat Workspace &amp; Brand
                       </h1>
                       <p className="text-xs sm:text-sm text-muted-foreground">
-                        Akun pembuat otomatis mendapat peran Owner dan Admin.
+                        Akun pembuat otomatis mendapat peran Owner / Admin.
                       </p>
                     </div>
 

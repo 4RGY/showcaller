@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { Radio, ShieldAlert } from "lucide-react";
+import { ChannelLogo } from "@/components/ChannelLogo";
 import type { ConnectedAccountRecord, IntegrationMode } from "@/lib/types";
 
 export type ChannelPlatform = "instagram" | "threads" | "tiktok" | "whatsapp";
@@ -229,6 +230,7 @@ export function DashboardChannelsPanel({
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <ChannelLogo platform={acc.platform} size="sm" />
                     <span className="font-mono font-bold uppercase px-1.5 py-0.5 rounded-[2px] border border-border-strong bg-surface-subtle text-foreground">
                       {acc.platform}
                     </span>

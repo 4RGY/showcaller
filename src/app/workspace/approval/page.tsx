@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { useDemo } from "@/components/DemoProvider";
 import { fmtIdr, fmtWib } from "@/lib/format";
+import { getRoleCapabilities } from "@/lib/security/role-ui";
 import type { ApprovalDecision, ContentItemRecord, ContentStatus } from "@/lib/types";
 
 const CONTENT_STATUS_STYLES: Partial<Record<ContentStatus, string>> = {
@@ -23,14 +24,19 @@ export default function ApprovalInboxPage() {
     basePath,
     apiHeaders,
     persona,
+    actorRoles,
     snapshot,
     loading,
     error,
     setSnapshot,
+    setPersona,
     refreshState,
   } = useDemo();
+  const caps = getRoleCapabilities(actorRoles);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftCopy, setDraftCopy] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "PENDING" | "PROCESSED">("ALL");
+  const [campaignFilter, setCampaignFilter] = useState<string>("ALL");
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -187,6 +193,23 @@ export default function ApprovalInboxPage() {
         </p>
       </header>
 
+      {!caps.canApprove && (
+        <div className="rounded-[2px] border border-warning/40 bg-warning/10 px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-2 text-foreground">
+          <span>
+            Mode lihat saja: keputusan Approve, Revisi, Tolak, Edit Copy, dan Publish hanya tersedia untuk peran Owner / Admin.
+          </span>
+          {mode === "demo" && (
+            <button
+              type="button"
+              onClick={() => setPersona("OWNER")}
+              className="font-mono font-bold underline underline-offset-4 text-primary focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              Switch ke Owner
+            </button>
+          )}
+        </div>
+      )}
+
       {feedback && (
         <div
           role="status"
@@ -224,8 +247,85 @@ export default function ApprovalInboxPage() {
           </div>
         </div>
       ) : (
-        <div className="space-y-5">
-          {snapshot.contentItems.map((item) => {
+        (() => {
+          const filteredItems = snapshot.contentItems.filter((item) => {
+            if (campaignFilter !== "ALL" && item.campaignId !== campaignFilter) return false;
+            const needsDecision =
+              item.status === "MENUNGGU_APPROVAL" || item.status === "TIDAK_PASTI";
+            if (statusFilter === "PENDING") return needsDecision;
+            if (statusFilter === "PROCESSED") return !needsDecision;
+            return true;
+          });
+
+          return (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[2px] border border-border bg-surface px-4 py-3 text-xs">
+                <div role="group" aria-label="Filter status approval" className="flex flex-wrap gap-1.5">
+                  {[
+                    { key: "ALL", label: "Semua" },
+                    { key: "PENDING", label: "Perlu Keputusan" },
+                    { key: "PROCESSED", label: "Sudah Diproses" },
+                  ].map((tab) => {
+                    const active = statusFilter === tab.key;
+                    return (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          setStatusFilter(tab.key as "ALL" | "PENDING" | "PROCESSED")
+                        }
+                        className={`min-h-[38px] rounded-[2px] border px-3 py-1.5 font-mono font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring ${
+                          active
+                            ? "border-ink bg-ink text-accent-foreground"
+                            : "border-border-strong bg-background text-foreground hover:border-ink"
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <label htmlFor="approval-campaign-filter" className="font-mono text-muted-foreground">
+                    Campaign:
+                  </label>
+                  <select
+                    id="approval-campaign-filter"
+                    value={campaignFilter}
+                    onChange={(e) => setCampaignFilter(e.target.value)}
+                    className="min-h-[38px] rounded-[2px] border border-border-strong bg-input px-2.5 py-1 text-foreground focus:outline-none focus:border-primary"
+                  >
+                    <option value="ALL">Semua Campaign</option>
+                    {snapshot.campaigns.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {filteredItems.length === 0 ? (
+                <div className="editorial-frame bg-surface p-6 text-xs text-muted-foreground space-y-2">
+                  <p className="font-semibold text-foreground">
+                    Tidak ada konten yang cocok dengan filter aktif.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter("ALL");
+                      setCampaignFilter("ALL");
+                    }}
+                    className="font-mono font-semibold text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    Reset Filter
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  {filteredItems.map((item) => {
             const account = snapshot.connectedAccounts.find((a) => a.id === item.targetAccountId);
             const attempt = snapshot.publishAttempts.find((p) => p.contentItemId === item.id);
             const asset = item.assetId
@@ -280,7 +380,7 @@ export default function ApprovalInboxPage() {
                   )}
 
                   <div className="flex-1 min-w-0 space-y-4">
-                    {editingId === item.id ? (
+                    {caps.canApprove && editingId === item.id ? (
                       <div className="space-y-2.5">
                         <label
                           htmlFor={`copy-edit-${item.id}`}
@@ -318,16 +418,18 @@ export default function ApprovalInboxPage() {
                         <p className="text-xs sm:text-sm leading-relaxed text-foreground">
                           {item.copyText}
                         </p>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingId(item.id);
-                            setDraftCopy(item.copyText);
-                          }}
-                          className="text-xs font-mono underline underline-offset-4 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                        >
-                          Edit Copy (uji invalidasi approval versi)
-                        </button>
+                        {caps.canApprove && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingId(item.id);
+                              setDraftCopy(item.copyText);
+                            }}
+                            className="text-xs font-mono underline underline-offset-4 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                          >
+                            Edit Copy (uji invalidasi approval versi)
+                          </button>
+                        )}
                       </div>
                     )}
 
@@ -367,69 +469,85 @@ export default function ApprovalInboxPage() {
                 )}
 
                 <div className="px-5 py-3.5 border-t border-border bg-surface-subtle/30 flex flex-wrap items-center justify-between gap-3 text-xs">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={busyId === item.id}
-                      onClick={() => void handleDecision(item.id, "APPROVED")}
-                      className="neo-btn min-h-[44px] sm:min-h-[38px] bg-primary px-4 py-1.5 font-semibold text-primary-foreground disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
-                    >
-                      Approve
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId === item.id}
-                      onClick={() => void handleDecision(item.id, "REVISION_REQUESTED")}
-                      className="min-h-[44px] sm:min-h-[38px] rounded-[2px] border border-border-strong bg-surface px-3 py-1.5 font-medium text-foreground hover:border-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
-                    >
-                      Minta Revisi
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId === item.id}
-                      onClick={() => void handleDecision(item.id, "DEFERRED")}
-                      className="min-h-[44px] sm:min-h-[38px] rounded-[2px] border border-border-strong bg-surface px-3 py-1.5 font-medium text-foreground hover:border-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
-                    >
-                      Tunda
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId === item.id}
-                      onClick={() => void handleDecision(item.id, "REJECTED")}
-                      className="min-h-[44px] sm:min-h-[38px] rounded-[2px] border border-destructive/40 bg-surface px-3 py-1.5 font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
-                    >
-                      Tolak
-                    </button>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={busyId === item.id}
-                      onClick={() => void handlePublish(item.id)}
-                      className="min-h-[44px] sm:min-h-[38px] rounded-[2px] border border-success bg-success/10 px-3.5 py-1.5 font-semibold text-success hover:bg-success/15 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
-                    >
-                      Publish ({account?.mode ?? "SANDBOX"})
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={busyId === item.id}
-                      onClick={() => void handlePublish(item.id, { simulateTimeout: true })}
-                      className="min-h-[44px] sm:min-h-[38px] rounded-[2px] border border-border-strong bg-surface px-3 py-1.5 text-muted-foreground hover:text-foreground hover:border-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
-                    >
-                      Simulasi Timeout
-                    </button>
-
-                    {item.status === "TIDAK_PASTI" && (
+                  {caps.canApprove ? (
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         disabled={busyId === item.id}
-                        onClick={() => void handlePublish(item.id, { verifyUncertain: true })}
-                        className="neo-btn min-h-[44px] sm:min-h-[38px] bg-signal px-3 py-1.5 font-bold text-signal-foreground disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+                        onClick={() => void handleDecision(item.id, "APPROVED")}
+                        className="neo-btn min-h-[44px] sm:min-h-[38px] bg-primary px-4 py-1.5 font-semibold text-primary-foreground disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
                       >
-                        Verifikasi Platform &amp; Retry
+                        Approve
                       </button>
+                      <button
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => void handleDecision(item.id, "REVISION_REQUESTED")}
+                        className="min-h-[44px] sm:min-h-[38px] rounded-[2px] border border-border-strong bg-surface px-3 py-1.5 font-medium text-foreground hover:border-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+                      >
+                        Minta Revisi
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => void handleDecision(item.id, "DEFERRED")}
+                        className="min-h-[44px] sm:min-h-[38px] rounded-[2px] border border-border-strong bg-surface px-3 py-1.5 font-medium text-foreground hover:border-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+                      >
+                        Tunda
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => void handleDecision(item.id, "REJECTED")}
+                        className="min-h-[44px] sm:min-h-[38px] rounded-[2px] border border-destructive/40 bg-surface px-3 py-1.5 font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+                      >
+                        Tolak
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="text-muted-foreground font-mono">
+                      Menunggu keputusan Owner / Admin
+                    </span>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {caps.canPublish && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busyId === item.id}
+                          onClick={() => void handlePublish(item.id)}
+                          className="min-h-[44px] sm:min-h-[38px] rounded-[2px] border border-success bg-success/10 px-3.5 py-1.5 font-semibold text-success hover:bg-success/15 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+                        >
+                          {account
+                            ? `Publish (${account.mode})`
+                            : mode === "demo"
+                              ? "Publish (SANDBOX)"
+                              : "Publish"}
+                        </button>
+
+                        {mode === "demo" && (
+                          <button
+                            type="button"
+                            disabled={busyId === item.id}
+                            onClick={() => void handlePublish(item.id, { simulateTimeout: true })}
+                            className="min-h-[44px] sm:min-h-[38px] rounded-[2px] border border-border-strong bg-surface px-3 py-1.5 text-muted-foreground hover:text-foreground hover:border-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+                          >
+                            Simulasi Timeout
+                          </button>
+                        )}
+
+                        {item.status === "TIDAK_PASTI" && (
+                          <button
+                            type="button"
+                            disabled={busyId === item.id}
+                            onClick={() => void handlePublish(item.id, { verifyUncertain: true })}
+                            className="neo-btn min-h-[44px] sm:min-h-[38px] bg-signal px-3 py-1.5 font-bold text-signal-foreground disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+                          >
+                            Verifikasi Platform &amp; Retry
+                          </button>
+                        )}
+                      </>
                     )}
 
                     <a
@@ -443,7 +561,11 @@ export default function ApprovalInboxPage() {
               </section>
             );
           })}
-        </div>
+                </div>
+              )}
+            </div>
+          );
+        })()
       )}
     </div>
   );

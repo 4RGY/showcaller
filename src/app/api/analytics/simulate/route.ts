@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { DEMO_IDS } from "@/lib/demo-seed";
 import { bacaJson } from "@/lib/http";
 import { resolveActiveActor } from "@/lib/security/session";
 import {
@@ -25,6 +26,15 @@ export async function POST(req: Request) {
   }
 
   const actor = await resolveActiveActor(validated.data.role ?? null);
+  if (actor.workspaceId !== DEMO_IDS.workspaceId) {
+    return NextResponse.json(
+      {
+        error:
+          "Simulasi analytics hanya tersedia di mode Demo Sandbox. Live Workspace hanya menggunakan data metrik aktual.",
+      },
+      { status: 403 }
+    );
+  }
   if (validated.data.action === "simulate_7d") {
     await runSevenDaySimulation({
       workspaceId: actor.workspaceId,

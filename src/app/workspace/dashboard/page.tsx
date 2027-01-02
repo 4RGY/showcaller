@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, RefreshCw } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, Circle, RefreshCw } from "lucide-react";
 import { useDemo } from "@/components/DemoProvider";
 import {
   DashboardActivityLogs,
@@ -234,11 +234,13 @@ export default function WorkspaceDashboardPage() {
   const totalSpend = hasSnapshots
     ? snapshot.metricSnapshots.reduce((acc, m) => acc + (m.spendIdr ?? 0), 0)
     : null;
-  const simulatedLeads = hasSnapshots
-    ? snapshot.metricSnapshots.reduce((acc, m) => acc + (m.leadsCount ?? 0), 0)
-    : 0;
+  const simulatedLeads =
+    mode === "demo" && hasSnapshots
+      ? snapshot.metricSnapshots.reduce((acc, m) => acc + (m.leadsCount ?? 0), 0)
+      : 0;
 
   const handleSimulate = async () => {
+    if (mode !== "demo") return;
     setSimBusy(true);
     setSimFeedback(null);
     try {
@@ -246,7 +248,7 @@ export default function WorkspaceDashboardPage() {
         method: "POST",
         headers: { "Content-Type": "application/json", ...apiHeaders },
         body: JSON.stringify({
-          role: mode === "demo" ? persona : undefined,
+          role: persona,
           action: "simulate_7d",
         }),
       });
@@ -257,11 +259,7 @@ export default function WorkspaceDashboardPage() {
       }
       if (json.snapshot) {
         setSnapshot(json.snapshot);
-        setSimFeedback(
-          mode === "demo"
-            ? "Simulasi 7 hari selesai diperbarui dan ditandai sebagai SIMULASI."
-            : "Proyeksi 7 hari selesai dibuat (ditandai SIMULASI hingga API live ditarik)."
-        );
+        setSimFeedback("Simulasi 7 hari selesai diperbarui dan ditandai sebagai SIMULASI.");
       }
     } finally {
       setSimBusy(false);
@@ -368,6 +366,103 @@ export default function WorkspaceDashboardPage() {
         simBusy={simBusy}
         onSimulate={() => void handleSimulate()}
       />
+
+      {mode === "live" &&
+        !isDesignerOnly &&
+        (snapshot.products.length === 0 || snapshot.campaigns.length === 0) && (
+          <section
+            aria-label="Langkah awal workspace"
+            className="editorial-frame bg-surface overflow-hidden"
+          >
+            <div className="border-b border-border bg-surface-subtle/40 px-5 py-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <h2 className="font-display text-sm font-bold tracking-tight text-foreground">
+                  Langkah Awal Menyiapkan Workspace
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Selesaikan 2 langkah wajib di bawah ini agar Showcaller dapat menghitung guardrail margin dan membuat draf campaign.
+                </p>
+              </div>
+              <span className="font-mono text-xs px-2 py-0.5 rounded-[2px] border border-ink bg-signal text-signal-foreground font-bold tabular-nums">
+                {(snapshot.products.length > 0 ? 1 : 0) + (snapshot.campaigns.length > 0 ? 1 : 0)}/2
+                SIAP
+              </span>
+            </div>
+
+            <div className="divide-y divide-border text-xs">
+              {[
+                {
+                  key: "product",
+                  title: "1. Isi minimal 1 produk lengkap dengan Harga & HPP",
+                  desc: "Dipakai server untuk menjaga diskon agar tidak memakan margin minimum brand.",
+                  done: snapshot.products.length > 0,
+                  href: `${basePath}/brand`,
+                  cta: "Isi Produk & HPP",
+                },
+                {
+                  key: "campaign",
+                  title: "2. Buat room campaign pertama di Ideasi & Chat",
+                  desc: "Tulis brief promo untuk mendapatkan evaluasi guardrail dan draf konten otomatis.",
+                  done: snapshot.campaigns.length > 0,
+                  href: `${basePath}/chat`,
+                  cta: "Buka Ideasi & Chat",
+                },
+                ...(actorRoles.includes("ADMIN")
+                  ? [
+                      {
+                        key: "team",
+                        title: "3. Undang anggota tim (opsional)",
+                        desc: "Bagikan link undangan ke Marketer atau Designer sesuai peran masing-masing.",
+                        done: snapshot.memberships.length > 1,
+                        href: `${basePath}/team`,
+                        cta: "Kelola Tim",
+                      },
+                    ]
+                  : []),
+              ].map((step) => (
+                <div
+                  key={step.key}
+                  className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    {step.done ? (
+                      <CheckCircle2
+                        className="h-4 w-4 text-success shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Circle
+                        className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <div className="min-w-0 space-y-0.5">
+                      <p
+                        className={`font-semibold ${
+                          step.done ? "line-through text-muted-foreground" : "text-foreground"
+                        }`}
+                      >
+                        {step.title}
+                      </p>
+                      <p className="text-muted-foreground">{step.desc}</p>
+                    </div>
+                  </div>
+                  <Link
+                    href={step.href}
+                    className={`inline-flex min-h-[40px] sm:min-h-[36px] items-center gap-1.5 rounded-[2px] px-3 py-1.5 font-semibold shrink-0 focus-visible:outline-2 focus-visible:outline-ring ${
+                      step.done
+                        ? "border border-border-strong bg-background text-muted-foreground hover:text-foreground"
+                        : "neo-btn bg-primary text-primary-foreground"
+                    }`}
+                  >
+                    <span>{step.done ? "Lihat" : step.cta}</span>
+                    {!step.done && <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
+                  </Link>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
       {/* Primary Action Row: Blockers & Approvals Queue + Daily Clicks Trend */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">

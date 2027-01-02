@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AlertTriangle, ExternalLink, RefreshCw } from "lucide-react";
 import { useDemo } from "@/components/DemoProvider";
 import { fmtIdr, fmtWib } from "@/lib/format";
+import { getRoleCapabilities } from "@/lib/security/role-ui";
 
 export default function LandingAndLeadsPage() {
   const {
@@ -12,6 +13,7 @@ export default function LandingAndLeadsPage() {
     basePath,
     apiHeaders,
     persona,
+    actorRoles,
     snapshot,
     loading,
     error,
@@ -19,6 +21,7 @@ export default function LandingAndLeadsPage() {
     setPersona,
     refreshState,
   } = useDemo();
+  const caps = getRoleCapabilities(actorRoles);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -112,7 +115,7 @@ export default function LandingAndLeadsPage() {
             Pelacakan klik, voucher, QR code otomatis, dan lead masuk dengan persetujuan dihubungi.
           </p>
         </div>
-        {persona === "DESIGNER" && (
+        {!caps.canViewSensitiveFinance && (
           <span className="text-xs font-mono px-2.5 py-1 rounded-[2px] border border-warning/40 bg-warning/10 text-warning font-semibold">
             RBAC DESIGNER: KONTAK LEAD DIBATASI
           </span>
@@ -195,7 +198,7 @@ export default function LandingAndLeadsPage() {
                       <div>
                         <span className="font-mono uppercase text-muted-foreground">Leads</span>
                         <p className="font-mono font-bold text-sm mt-1 text-foreground">
-                          {persona === "DESIGNER" ? "Dibatasi" : snapshot.leads.length}
+                          {!caps.canViewSensitiveFinance ? "Dibatasi" : snapshot.leads.length}
                         </p>
                       </div>
                     </div>
@@ -206,15 +209,21 @@ export default function LandingAndLeadsPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                      <button
-                        type="button"
-                        disabled={busyId === lp.id}
-                        onClick={() => void handleTogglePublish(lp.id, !lp.isPublished)}
-                        className="neo-btn min-h-[44px] sm:min-h-[38px] bg-primary px-4 py-2 font-semibold text-primary-foreground disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
-                      >
-                        {lp.isPublished ? "Tarik ke Draft" : "Approve & Publish Landing Page"}
-                      </button>
-                      {mode === "demo" && persona !== "OWNER" && !lp.isPublished && (
+                      {caps.canApprove ? (
+                        <button
+                          type="button"
+                          disabled={busyId === lp.id}
+                          onClick={() => void handleTogglePublish(lp.id, !lp.isPublished)}
+                          className="neo-btn min-h-[44px] sm:min-h-[38px] bg-primary px-4 py-2 font-semibold text-primary-foreground disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+                        >
+                          {lp.isPublished ? "Tarik ke Draft" : "Approve & Publish Landing Page"}
+                        </button>
+                      ) : (
+                        <span className="text-muted-foreground font-mono">
+                          Publish landing page membutuhkan peran Owner / Admin.
+                        </span>
+                      )}
+                      {mode === "demo" && !caps.canApprove && !lp.isPublished && (
                         <button
                           type="button"
                           onClick={() => setPersona("OWNER")}
@@ -258,7 +267,7 @@ export default function LandingAndLeadsPage() {
             Daftar Leads Masuk
           </h2>
         </div>
-        {persona === "DESIGNER" ? (
+        {!caps.canViewSensitiveFinance ? (
           <p className="p-5 text-xs text-muted-foreground">
             Kontak lead disembunyikan untuk peran Designer (aturan privasi RBAC server).
           </p>

@@ -1,23 +1,35 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  Activity,
   AlertTriangle,
+  Archive,
   Bot,
   CheckCircle2,
+  ClipboardList,
   Database,
+  ExternalLink,
+  MessageSquare,
+  PanelLeftOpen,
+  PanelRightClose,
   PanelRightOpen,
-  Plus,
   RefreshCw,
+  RotateCcw,
   Send,
   ShieldAlert,
-  User,
   X,
 } from "lucide-react";
 import { useDemo } from "@/components/DemoProvider";
-import { fmtIdr, fmtPercent } from "@/lib/format";
+import { ChatInspectorPanel } from "@/components/chat/ChatInspectorPanel";
+import { ChatRoomSidebar } from "@/components/chat/ChatRoomSidebar";
+import {
+  formatClockWib,
+  getCampaignStatusMeta,
+  getInitials,
+} from "@/components/chat/chat-helpers";
+import { fmtIdr } from "@/lib/format";
+import { formatRoleBadge, getRoleCapabilities } from "@/lib/security/role-ui";
 import type { AgentRunRecord, ProposedChangeRecord } from "@/lib/types";
 
 const QUICK_PROMPTS = [
@@ -35,6 +47,8 @@ export default function ChatWorkspacePage() {
     basePath,
     apiHeaders,
     persona,
+    actorName,
+    actorRoles,
     snapshot,
     loading,
     error,
@@ -42,29 +56,67 @@ export default function ChatWorkspacePage() {
     setPersona,
     refreshState,
   } = useDemo();
+  const caps = getRoleCapabilities(actorRoles);
+
   const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [creatingCamp, setCreatingCamp] = useState(false);
   const [rightTab, setRightTab] = useState<"trace" | "context">("trace");
+  const [desktopInspectorOpen, setDesktopInspectorOpen] = useState(true);
+  const [commandSheetOpen, setCommandSheetOpen] = useState(false);
+  const [updatingCampStatus, setUpdatingCampStatus] = useState(false);
+  const [mobileRoomsOpen, setMobileRoomsOpen] = useState(false);
   const [mobileRightOpen, setMobileRightOpen] = useState(false);
   const [showExamples, setShowExamples] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [newCampOpen, setNewCampOpen] = useState(false);
-  const [newTitle, setNewTitle] = useState("");
-  const [newBrief, setNewBrief] = useState("");
-  const [newBudget, setNewBudget] = useState("400000");
-  const [creatingCamp, setCreatingCamp] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const mobileRoomBtnRef = useRef<HTMLButtonElement | null>(null);
+  const mobileTraceBtnRef = useRef<HTMLButtonElement | null>(null);
+  const prevRoomsOpenRef = useRef(false);
+  const prevRightOpenRef = useRef(false);
+
+  const conversations = snapshot?.conversations ?? [];
+  const activeConversation =
+    conversations.find((c) => c.id === selectedConvId) ?? conversations[0];
+  const activeCampaign =
+    snapshot?.campaigns.find((c) => c.id === activeConversation?.campaignId) ??
+    snapshot?.campaigns[0];
+
+  const messages = (snapshot?.messages ?? []).filter(
+    (m) => !activeConversation || m.conversationId === activeConversation.id
+  );
 
   useEffect(() => {
-    if (!mobileRightOpen) return;
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [activeConversation?.id, messages.length, sending]);
+
+  useEffect(() => {
+    if (!mobileRoomsOpen && !mobileRightOpen && !commandSheetOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        setMobileRoomsOpen(false);
         setMobileRightOpen(false);
+        setCommandSheetOpen(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [commandSheetOpen, mobileRightOpen, mobileRoomsOpen]);
+
+  useEffect(() => {
+    if (prevRoomsOpenRef.current && !mobileRoomsOpen) {
+      mobileRoomBtnRef.current?.focus();
+    }
+    prevRoomsOpenRef.current = mobileRoomsOpen;
+  }, [mobileRoomsOpen]);
+
+  useEffect(() => {
+    if (prevRightOpenRef.current && !mobileRightOpen) {
+      mobileTraceBtnRef.current?.focus();
+    }
+    prevRightOpenRef.current = mobileRightOpen;
   }, [mobileRightOpen]);
 
   if (loading && !snapshot) {
@@ -109,16 +161,6 @@ export default function ChatWorkspacePage() {
     );
   }
 
-  const conversations = snapshot.conversations ?? [];
-  const activeConversation =
-    conversations.find((c) => c.id === selectedConvId) ?? conversations[0];
-  const activeCampaign =
-    snapshot.campaigns.find((c) => c.id === activeConversation?.campaignId) ??
-    snapshot.campaigns[0];
-
-  const messages = (snapshot.messages ?? []).filter(
-    (m) => !activeConversation || m.conversationId === activeConversation.id
-  );
   const campaignRuns = (snapshot.agentRuns ?? []).filter(
     (r) => !activeCampaign || !r.campaignId || r.campaignId === activeCampaign.id
   );
@@ -127,6 +169,12 @@ export default function ChatWorkspacePage() {
 
   const campItems = (snapshot.contentItems ?? []).filter(
     (i) => !activeCampaign || i.campaignId === activeCampaign.id
+  );
+  const campDesignTasks = (snapshot.designTasks ?? []).filter(
+    (t) => !activeCampaign || t.campaignId === activeCampaign.id
+  );
+  const campLandingPages = (snapshot.landingPages ?? []).filter(
+    (lp) => !activeCampaign || lp.campaignId === activeCampaign.id
   );
   const hasBrief = Boolean(activeCampaign);
   const hasGuardrailPass =
@@ -144,17 +192,21 @@ export default function ChatWorkspacePage() {
   );
 
   const stages = [
-    { label: "01 BRIEF", done: hasBrief },
-    { label: "02 GUARDRAIL", done: hasGuardrailPass },
-    { label: "03 DESIGN", done: hasDesignUploaded },
+    { label: "01 Brief", done: hasBrief },
+    { label: "02 Guardrail", done: hasGuardrailPass },
+    { label: "03 Design", done: hasDesignUploaded },
     { label: "04 QC", done: hasQcPass },
-    { label: "05 APPROVAL", done: hasApproval },
-    { label: "06 LIVE", done: hasPublished },
+    { label: "05 Approval", done: hasApproval },
+    { label: "06 Tayang", done: hasPublished },
   ];
+  const currentStageIndex = stages.findIndex((s) => !s.done);
+  const activeStatusMeta = getCampaignStatusMeta(activeCampaign?.status);
 
-  const handleCreateCampaign = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTitle.trim() || !newBrief.trim()) return;
+  const handleCreateCampaign = async (payload: {
+    title: string;
+    briefText: string;
+    budgetIdr: number | null;
+  }): Promise<boolean> => {
     setCreatingCamp(true);
     setErrorMsg(null);
     try {
@@ -163,25 +215,25 @@ export default function ChatWorkspacePage() {
         headers: { "Content-Type": "application/json", ...apiHeaders },
         body: JSON.stringify({
           role: mode === "demo" ? persona : undefined,
-          title: newTitle.trim(),
-          briefText: newBrief.trim(),
-          budgetIdr: newBudget ? Number(newBudget) : null,
+          title: payload.title,
+          briefText: payload.briefText,
+          budgetIdr: payload.budgetIdr,
           quota: 30,
           periodDays: 3,
         }),
       });
       const json = await res.json();
       if (!res.ok) {
-        setErrorMsg(json.error ?? "Gagal membuat campaign baru.");
-        return;
+        setErrorMsg(json.error ?? "Gagal membuat room campaign baru.");
+        return false;
       }
       setSnapshot(json.snapshot);
       setSelectedConvId(json.conversationId);
-      setNewTitle("");
-      setNewBrief("");
-      setNewCampOpen(false);
+      setMobileRoomsOpen(false);
+      return true;
     } catch {
-      setErrorMsg("Koneksi gagal saat membuat campaign baru.");
+      setErrorMsg("Koneksi gagal saat membuat room campaign baru.");
+      return false;
     } finally {
       setCreatingCamp(false);
     }
@@ -220,6 +272,35 @@ export default function ChatWorkspacePage() {
     }
   };
 
+  const handleToggleCampaignArchive = async (nextStatus: "SELESAI" | "DRAFT_BRIEF") => {
+    if (!activeCampaign) return;
+    setUpdatingCampStatus(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/campaigns", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...apiHeaders },
+        body: JSON.stringify({
+          role: mode === "demo" ? persona : undefined,
+          campaignId: activeCampaign.id,
+          status: nextStatus,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setErrorMsg(json.error ?? "Gagal mengubah status room campaign.");
+        return;
+      }
+      if (json.snapshot) {
+        setSnapshot(json.snapshot);
+      }
+    } catch {
+      setErrorMsg("Koneksi gagal saat mengubah status room.");
+    } finally {
+      setUpdatingCampStatus(false);
+    }
+  };
+
   const handleResolveProposedChange = async (
     change: ProposedChangeRecord,
     decision: "APPROVED" | "REJECTED"
@@ -244,557 +325,371 @@ export default function ChatWorkspacePage() {
         setSnapshot(json.snapshot);
       }
     } catch {
-      setErrorMsg("Gagal memperbarui ProposedChange.");
+      setErrorMsg("Gagal memperbarui usulan perubahan.");
     }
   };
 
-  const rightPanelContent = (
-    <div className="flex flex-col h-full min-h-0">
-      <div
-        role="tablist"
-        aria-label="Panel kanan chat"
-        className="flex border-b border-border bg-surface px-4 pt-2 gap-5 shrink-0"
-      >
-        <button
-          id="chat-tab-trace"
-          type="button"
-          role="tab"
-          aria-selected={rightTab === "trace"}
-          aria-controls="chat-right-tabpanel"
-          onClick={() => setRightTab("trace")}
-          className={`min-h-[40px] pb-2 px-1 text-xs font-mono uppercase tracking-wider font-semibold border-b-2 transition-colors focus-visible:outline-2 focus-visible:outline-ring ${
-            rightTab === "trace"
-              ? "border-primary text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          Live Trace ({campaignRuns.length})
-        </button>
-        <button
-          id="chat-tab-context"
-          type="button"
-          role="tab"
-          aria-selected={rightTab === "context"}
-          aria-controls="chat-right-tabpanel"
-          onClick={() => setRightTab("context")}
-          className={`min-h-[40px] pb-2 px-1 text-xs font-mono uppercase tracking-wider font-semibold border-b-2 transition-colors focus-visible:outline-2 focus-visible:outline-ring ${
-            rightTab === "context"
-              ? "border-primary text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          Konteks Brand
-        </button>
-      </div>
+  const sidebarContent = (
+    <ChatRoomSidebar
+      conversations={conversations}
+      campaigns={snapshot.campaigns}
+      messages={snapshot.messages}
+      connectedAccounts={snapshot.connectedAccounts}
+      brand={snapshot.brand}
+      activeConversationId={activeConversation?.id}
+      onSelectConversation={(id) => {
+        setSelectedConvId(id);
+        setMobileRoomsOpen(false);
+      }}
+      onCreateCampaign={handleCreateCampaign}
+      creatingCamp={creatingCamp}
+    />
+  );
 
-      <div
-        id="chat-right-tabpanel"
-        role="tabpanel"
-        aria-labelledby={rightTab === "trace" ? "chat-tab-trace" : "chat-tab-context"}
-        className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0"
-      >
-        {rightTab === "trace" ? (
-          latestRun ? (
-            <div className="space-y-4">
-              <div className="rounded-[2px] border border-border-strong bg-background p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-mono font-bold text-foreground">
-                    RUN {latestRun.id}
-                  </span>
-                  <span className="text-xs font-mono px-2 py-0.5 rounded-[2px] border border-ink bg-signal text-signal-foreground font-bold">
-                    {latestRun.hitlGateStatus}
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Aktor: {latestRun.actorName} ({latestRun.actorRole})
-                </p>
-                <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-border text-xs font-mono tabular-nums">
-                  <div>
-                    <p className="text-muted-foreground">LATENSI</p>
-                    <p className="font-bold text-foreground">{latestRun.durationMs} ms</p>
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground">TOKEN</p>
-                    <p className="font-bold text-foreground">
-                      {latestRun.promptTokens + latestRun.completionTokens}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground">EST. BIAYA</p>
-                    <p className="font-bold text-foreground">
-                      ${latestRun.estimatedCostUsd.toFixed(5)}
-                    </p>
-                  </div>
-                </div>
-              </div>
+  const inspectorContent = (
+    <ChatInspectorPanel
+      rightTab={rightTab}
+      onTabChange={setRightTab}
+      campaignRunsCount={campaignRuns.length}
+      latestRun={latestRun}
+      activeCampaign={activeCampaign}
+      brand={snapshot.brand}
+      products={snapshot.products}
+      isDesignerOnly={caps.isDesignerOnly}
+    />
+  );
 
-              <div className="border-t border-border pt-3 space-y-2">
-                <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
-                  Task Decomposition
-                </p>
-                <ul className="space-y-1.5">
-                  {latestRun.subtasks.map((st) => (
-                    <li key={st.id} className="flex items-start gap-2 text-xs">
-                      <span className="font-mono font-bold text-primary mt-0.5 shrink-0">
-                        [{st.status === "COMPLETED" ? "OK" : st.status === "BLOCKED" ? "BLK" : "HITL"}]
-                      </span>
-                      <span className="text-foreground">{st.label}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+  return (
+    <div className="h-full min-h-0 flex">
+      {/* Left Column: Campaign Rooms by Section (Desktop) */}
+      <aside className="hidden lg:flex w-72 xl:w-80 shrink-0 flex-col border-r border-border min-h-0">
+        {sidebarContent}
+      </aside>
 
-              <div className="border-t border-border pt-3 space-y-2.5">
-                <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
-                  Tool Calls ({latestRun.toolCalls.length})
-                </p>
-                {latestRun.toolCalls.map((tc, idx) => (
-                  <div
-                    key={`${tc.toolName}-${idx}`}
-                    className="rounded-[2px] border border-border bg-background p-3 space-y-2"
+      {/* Center Column: Active Room Chat */}
+      <section className="flex-1 min-w-0 flex flex-col min-h-0 bg-background">
+        {/* Room Header */}
+        <header className="border-b border-border bg-surface px-4 sm:px-5 py-3 space-y-2.5 shrink-0">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <button
+                ref={mobileRoomBtnRef}
+                type="button"
+                onClick={() => setMobileRoomsOpen(true)}
+                aria-label="Buka daftar room campaign"
+                className="lg:hidden inline-flex min-h-[44px] items-center gap-1.5 rounded-[2px] border border-border-strong bg-background px-2.5 py-1.5 text-xs font-semibold text-foreground hover:border-ink shrink-0 focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <PanelLeftOpen className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span>Room</span>
+              </button>
+
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="font-display text-sm sm:text-base font-bold tracking-tight text-foreground truncate">
+                    {activeConversation?.title ?? "Room Campaign"}
+                  </h1>
+                  <span
+                    className={`font-mono text-[11px] px-2 py-0.5 rounded-[2px] border font-semibold shrink-0 ${
+                      activeStatusMeta.tone === "ok"
+                        ? "border-success/40 bg-success/10 text-success"
+                        : activeStatusMeta.tone === "warn"
+                          ? "border-ink bg-signal/25 text-foreground"
+                          : "border-border-strong bg-surface-subtle text-foreground"
+                    }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-bold text-foreground">
-                        {tc.toolName}()
-                      </span>
-                      <span
-                        className={`text-xs font-mono px-1.5 py-0.5 rounded-[2px] border ${
-                          tc.status === "OK"
-                            ? "border-success/50 bg-success/10 text-success"
-                            : tc.status === "REJECTED_BY_POLICY"
-                              ? "border-destructive/50 bg-destructive/10 text-destructive"
-                              : "border-warning/50 bg-warning/10 text-warning"
-                        }`}
-                      >
-                        {tc.status}
-                      </span>
-                    </div>
-                    <pre className="text-xs font-mono bg-surface border border-border rounded-[2px] p-2 overflow-x-auto text-muted-foreground">
-                      {JSON.stringify(tc.input, null, 2)}
-                    </pre>
-                    <p className="text-xs text-foreground leading-relaxed">{tc.outputSummary}</p>
-                  </div>
+                    {activeStatusMeta.label}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground font-mono truncate">
+                  {activeCampaign
+                    ? `Budget ${fmtIdr(activeCampaign.budgetIdr)} · Kuota ${activeCampaign.quota ?? "belum diisi"} · ${
+                        activeCampaign.periodDays ? `${activeCampaign.periodDays} hari` : "periode belum diisi"
+                      }`
+                    : "Ruang diskusi tim dan Showcaller"}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {activeCampaign && (
+                <button
+                  type="button"
+                  onClick={() => setCommandSheetOpen(true)}
+                  className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-[2px] border border-border-strong bg-background px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-foreground hover:border-ink focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  <ClipboardList className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  <span className="hidden sm:inline">Ringkasan</span>
+                </button>
+              )}
+
+              <button
+                ref={mobileTraceBtnRef}
+                type="button"
+                onClick={() => setMobileRightOpen(true)}
+                className="lg:hidden inline-flex min-h-[44px] items-center gap-1.5 rounded-[2px] border border-ink bg-signal px-3 py-1.5 text-xs font-bold text-signal-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <PanelRightOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Trace</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setDesktopInspectorOpen((v) => !v)}
+                aria-expanded={desktopInspectorOpen}
+                className="hidden lg:inline-flex min-h-[36px] items-center gap-1.5 rounded-[2px] border border-border-strong bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:border-ink focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                {desktopInspectorOpen ? (
+                  <PanelRightClose className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <PanelRightOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>{desktopInspectorOpen ? "Tutup Trace" : "Buka Trace"}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* 6-Stage Progress Strip */}
+          <div
+            aria-label="Tahapan campaign"
+            className="no-scrollbar flex items-center gap-1.5 overflow-x-auto"
+          >
+            {stages.map((st, idx) => {
+              const isCurrent = idx === currentStageIndex;
+              return (
+                <span
+                  key={st.label}
+                  className={`shrink-0 font-mono text-[11px] px-2 py-0.5 rounded-[2px] border ${
+                    st.done
+                      ? "border-ink bg-ink text-accent-foreground font-semibold"
+                      : isCurrent
+                        ? "border-primary bg-primary-soft text-primary font-semibold"
+                        : "border-border bg-background text-muted-foreground"
+                  }`}
+                >
+                  {st.label}
+                </span>
+              );
+            })}
+          </div>
+        </header>
+
+        {/* Room Messages Feed */}
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-4 min-h-0">
+          {messages.length === 0 ? (
+            <div className="mx-auto max-w-lg rounded-[2px] border border-border-strong bg-surface p-5 space-y-4">
+              <div className="flex items-start gap-3">
+                <MessageSquare className="h-5 w-5 text-primary shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="space-y-1">
+                  <h2 className="font-display text-sm font-bold text-foreground">
+                    Mulai diskusi di room ini
+                  </h2>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Kirim brief promo (produk, diskon/harga, kuota voucher, durasi, dan budget). Showcaller akan mengecek margin, stok, dan menyiapkan draf rencana.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {QUICK_PROMPTS.slice(0, 3).map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    disabled={sending}
+                    onClick={() => void handleSend(q)}
+                    className="min-h-[40px] text-left rounded-[2px] border border-border-strong bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:border-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    {q}
+                  </button>
                 ))}
               </div>
             </div>
           ) : (
-            <div className="rounded-[2px] border border-border bg-background p-4 text-xs text-muted-foreground space-y-2">
-              <div className="flex items-center gap-2 text-foreground font-semibold">
-                <Activity className="h-4 w-4 text-primary" aria-hidden="true" />
-                <span>Menunggu Ideasi / Brief</span>
-              </div>
-              <p className="leading-relaxed">
-                Kirim brief atau buka Contoh Brief di kolom tengah untuk melihat pemecahan tugas dan tool calling secara real-time.
-              </p>
-            </div>
-          )
-        ) : (
-          <div className="space-y-4">
-            <div className="rounded-[2px] border border-border-strong bg-background p-3.5 space-y-2.5">
-              <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
-                Campaign Aktif
-              </p>
-              <p className="font-display text-sm font-bold text-foreground">
-                {activeCampaign?.title ?? "Belum ada campaign"}
-              </p>
-              <div className="grid grid-cols-2 gap-2.5 text-xs tabular-nums pt-2.5 border-t border-border">
-                <div>
-                  <span className="text-muted-foreground">Status</span>
-                  <p className="font-mono font-bold text-foreground">
-                    {activeCampaign?.status ?? "-"}
-                  </p>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Budget</span>
-                  <p className="font-mono font-bold text-foreground">
-                    {fmtIdr(activeCampaign?.budgetIdr)}
-                  </p>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Kuota</span>
-                  <p className="font-mono font-bold text-foreground">
-                    {activeCampaign?.quota ?? "Belum diisi"}
-                  </p>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Periode</span>
-                  <p className="font-mono font-bold text-foreground">
-                    {activeCampaign?.periodDays ? `${activeCampaign.periodDays} hari` : "Belum diisi"}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="border-t border-border pt-3 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
-                  Katalog ({snapshot.brand.name})
-                </p>
-                {persona === "DESIGNER" && (
-                  <span className="text-xs font-mono text-warning font-bold">HPP Dibatasi</span>
-                )}
-              </div>
-              {snapshot.products.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  Belum ada produk. Tambahkan produk di menu Brand &amp; Katalog.
-                </p>
-              ) : (
-                <div className="divide-y divide-border border-y border-border">
-                  {snapshot.products.map((p) => (
-                    <div key={p.id} className="py-2.5 text-xs space-y-0.5 tabular-nums">
-                      <p className="font-semibold text-foreground">{p.name}</p>
-                      <p className="text-muted-foreground">
-                        Harga: {fmtIdr(p.priceIdr)} · HPP:{" "}
-                        {p.hppIdr !== null ? fmtIdr(p.hppIdr) : "Dibatasi / Kosong"}
-                      </p>
-                      <p className="text-muted-foreground">
-                        Stok: {p.stock ?? "Kosong"} · Kapasitas: {p.dailyCapacity ?? "Kosong"}/hari
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-
-  return (
-    <div className="h-full min-h-0 flex flex-col lg:grid lg:grid-cols-12">
-      {/* Left Column: Campaign Threads & Channels */}
-      <section className="hidden lg:flex lg:col-span-3 flex-col border-r border-border bg-surface min-h-0">
-        <div className="p-3.5 border-b border-border space-y-3">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground font-semibold">
-              Thread Campaign
-            </p>
-            <button
-              type="button"
-              onClick={() => setNewCampOpen((v) => !v)}
-              className="inline-flex min-h-[36px] items-center gap-1 rounded-[2px] border border-border-strong bg-background px-2.5 py-1 text-xs font-semibold text-foreground hover:border-ink focus-visible:outline-2 focus-visible:outline-ring"
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{newCampOpen ? "Tutup" : "Baru"}</span>
-            </button>
-          </div>
-
-          {newCampOpen && (
-            <form
-              onSubmit={handleCreateCampaign}
-              className="rounded-[2px] border border-border-strong bg-surface-subtle/50 p-3 space-y-2.5 text-xs"
-            >
-              <input
-                type="text"
-                required
-                aria-label="Judul campaign baru"
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="Judul campaign baru"
-                className="w-full min-h-[38px] rounded-[2px] border border-border-strong bg-input px-2.5 py-1.5 text-foreground focus:outline-none focus:border-primary"
-              />
-              <textarea
-                rows={2}
-                required
-                aria-label="Brief singkat promo dan target"
-                value={newBrief}
-                onChange={(e) => setNewBrief(e.target.value)}
-                placeholder="Brief singkat promo & target"
-                className="w-full rounded-[2px] border border-border-strong bg-input px-2.5 py-1.5 text-foreground focus:outline-none focus:border-primary"
-              />
-              <input
-                type="number"
-                aria-label="Budget campaign dalam rupiah"
-                value={newBudget}
-                onChange={(e) => setNewBudget(e.target.value)}
-                placeholder="Budget IDR"
-                className="w-full min-h-[38px] rounded-[2px] border border-border-strong bg-input px-2.5 py-1.5 font-mono text-foreground focus:outline-none focus:border-primary"
-              />
-              <button
-                type="submit"
-                disabled={creatingCamp}
-                className="neo-btn w-full min-h-[40px] bg-primary py-1.5 font-bold text-primary-foreground disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                {creatingCamp ? "Membuat..." : "Buat Thread & Starter"}
-              </button>
-            </form>
-          )}
-
-          <div className="space-y-1.5">
-            {conversations.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-2">
-                Belum ada thread campaign. Klik Baru untuk mulai.
-              </p>
-            ) : (
-              conversations.map((conv) => {
-                const camp = snapshot.campaigns.find((c) => c.id === conv.campaignId);
-                const isSelected = activeConversation?.id === conv.id;
-                return (
-                  <button
-                    key={conv.id}
-                    type="button"
-                    onClick={() => setSelectedConvId(conv.id)}
-                    className={`w-full min-h-[44px] text-left p-2.5 rounded-[2px] border transition-colors focus-visible:outline-2 focus-visible:outline-ring ${
-                      isSelected
-                        ? "border-border-strong border-l-4 border-l-primary bg-background font-semibold"
-                        : "border-border bg-surface hover:border-border-strong"
-                    }`}
-                  >
-                    <p className="text-xs text-foreground truncate">{conv.title}</p>
-                    <p className="text-xs font-mono text-primary mt-0.5">
-                      {camp?.status ?? "DRAFT_BRIEF"}
-                    </p>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-
-        <div className="p-3.5 space-y-2.5 overflow-y-auto flex-1">
-          <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
-            Kanal Brand
-          </p>
-          {snapshot.connectedAccounts.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Belum ada kanal brand terhubung.</p>
-          ) : (
-            <div className="divide-y divide-border border-y border-border">
-              {snapshot.connectedAccounts.map((acc) => (
-                <div key={acc.id} className="py-2.5 text-xs space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold capitalize text-foreground">{acc.platform}</span>
-                    <span
-                      className={`font-mono px-1.5 py-0.5 rounded-[2px] border text-xs ${
-                        acc.mode === "LIVE" || acc.mode === "TESTER"
-                          ? "border-success/40 bg-success/10 text-success"
-                          : "border-border-strong bg-surface-subtle text-foreground"
-                      }`}
-                    >
-                      {acc.mode}
-                    </span>
-                  </div>
-                  <p className="text-muted-foreground truncate">{acc.accountHandle}</p>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="pt-2 space-y-1">
-            <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
-              Batas Margin Brand
-            </p>
-            <p className="text-xs font-mono font-bold tabular-nums text-foreground">
-              Minimum {fmtPercent(snapshot.brand.minMarginPct ?? 30)}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Center Column: Collaborative Ideation & Thread */}
-      <section className="flex-1 lg:col-span-5 flex flex-col min-h-0 bg-background">
-        <div className="border-b border-border bg-surface px-4 py-3 space-y-2.5 shrink-0">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <h1 className="font-display text-sm sm:text-base font-bold tracking-tight text-foreground truncate">
-                {activeConversation?.title ?? "Thread Campaign"}
-              </h1>
-              <p className="text-xs text-muted-foreground">
-                Ruang Ideasi &amp; Brief Kolaboratif (Marketer, Owner, Designer + Showcaller)
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setMobileRightOpen(true)}
-              className="lg:hidden inline-flex min-h-[40px] items-center gap-1.5 rounded-[2px] border border-ink bg-signal px-3 py-1 text-xs font-bold text-signal-foreground shrink-0 focus-visible:outline-2 focus-visible:outline-ring"
-            >
-              <PanelRightOpen className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Trace</span>
-            </button>
-          </div>
-
-          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
-            {stages.map((st) => (
-              <span
-                key={st.label}
-                className={`shrink-0 font-mono text-xs px-2 py-0.5 rounded-[2px] border ${
-                  st.done
-                    ? "border-ink bg-ink text-accent-foreground font-semibold"
-                    : "border-border bg-background text-muted-foreground"
-                }`}
-              >
-                {st.label}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0">
-          {messages.length === 0 ? (
-            <div className="editorial-frame bg-surface p-5 text-xs text-muted-foreground space-y-1.5">
-              <p className="font-semibold text-foreground">Belum ada pesan di thread ini.</p>
-              <p>Tulis brief campaign di kolom bawah atau buka Contoh Brief untuk memulai.</p>
-            </div>
-          ) : (
             messages.map((msg) => {
               const isAgent = msg.senderType === "AGENT";
+              const isSelf = !isAgent && msg.senderName === actorName;
+              const roleLabel = msg.senderRole ? formatRoleBadge([msg.senderRole]) : null;
+              const timeLabel = formatClockWib(msg.createdAt);
+
               return (
-                <article
+                <div
                   key={msg.id}
-                  className={`rounded-[2px] p-4 space-y-2.5 ${
-                    isAgent
-                      ? "border border-primary/35 bg-surface"
-                      : "border border-border-strong bg-surface"
-                  }`}
+                  className={`flex ${isSelf ? "justify-end" : "justify-start"}`}
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs border-b border-border pb-2">
-                    <div className="flex items-center gap-2 font-semibold min-w-0">
-                      {isAgent ? (
-                        <Bot className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
-                      ) : (
-                        <User className="h-4 w-4 text-foreground shrink-0" aria-hidden="true" />
-                      )}
-                      <span className="font-display text-foreground truncate">{msg.senderName}</span>
-                      {msg.senderRole && (
-                        <span className="font-mono text-xs px-1.5 py-0.5 rounded-[2px] border border-ink bg-signal text-signal-foreground font-bold shrink-0">
-                          {msg.senderRole}
+                  <article
+                    className={`w-full max-w-2xl rounded-[2px] border p-4 space-y-2.5 ${
+                      isAgent
+                        ? "border-primary/35 bg-surface"
+                        : isSelf
+                          ? "border-ink/40 bg-surface-subtle"
+                          : "border-border-strong bg-surface"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          aria-hidden="true"
+                          className={`h-6 w-6 rounded-[2px] border flex items-center justify-center text-[11px] font-mono font-bold shrink-0 ${
+                            isAgent
+                              ? "border-ink bg-primary text-primary-foreground"
+                              : "border-border-strong bg-background text-foreground"
+                          }`}
+                        >
+                          {isAgent ? <Bot className="h-3.5 w-3.5" /> : getInitials(msg.senderName)}
                         </span>
-                      )}
+                        <span className="font-display font-bold text-foreground truncate">
+                          {msg.senderName}
+                        </span>
+                        {roleLabel && (
+                          <span className="font-mono text-[11px] px-1.5 py-0.5 rounded-[2px] border border-ink bg-signal text-signal-foreground font-bold shrink-0">
+                            {roleLabel}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 font-mono text-[11px] text-muted-foreground shrink-0">
+                        {timeLabel && <span>{timeLabel}</span>}
+                        {msg.agentRunId && <span>{msg.agentRunId}</span>}
+                      </div>
                     </div>
-                    {msg.agentRunId && (
-                      <span className="font-mono text-xs text-muted-foreground shrink-0">
-                        {msg.agentRunId}
-                      </span>
-                    )}
-                  </div>
 
-                  <p className="text-sm leading-relaxed whitespace-pre-wrap text-foreground">
-                    {msg.body}
-                  </p>
+                    <p className="text-sm leading-relaxed whitespace-pre-wrap text-foreground">
+                      {msg.body}
+                    </p>
 
-                  {msg.actionCards.length > 0 && (
-                    <div className="space-y-3 pt-1">
-                      {msg.actionCards.map((card) => {
-                        const relatedChange = card.proposedChangeId
-                          ? proposedChanges.find((pc) => pc.id === card.proposedChangeId)
-                          : undefined;
+                    {msg.actionCards.length > 0 && (
+                      <div className="space-y-3 pt-1">
+                        {msg.actionCards.map((card) => {
+                          const relatedChange = card.proposedChangeId
+                            ? proposedChanges.find((pc) => pc.id === card.proposedChangeId)
+                            : undefined;
 
-                        return (
-                          <div
-                            key={card.id}
-                            className="rounded-[2px] border border-border-strong bg-background overflow-hidden text-xs"
-                          >
+                          return (
                             <div
-                              className={`px-3.5 py-2 flex items-center justify-between gap-2 font-semibold border-b border-border ${
-                                card.tone === "danger"
-                                  ? "bg-destructive/15 text-destructive"
-                                  : card.tone === "warn"
-                                    ? "bg-signal/25 text-foreground"
-                                    : "bg-success/15 text-success"
-                              }`}
+                              key={card.id}
+                              className="rounded-[2px] border border-border-strong bg-background overflow-hidden text-xs"
                             >
-                              <span className="flex items-center gap-1.5 font-display uppercase">
-                                {card.tone === "danger" ? (
-                                  <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-                                ) : card.tone === "warn" ? (
-                                  <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-                                ) : (
-                                  <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                                )}
-                                <span>{card.title}</span>
-                              </span>
-                              <span className="font-mono px-1.5 py-0.5 rounded-[2px] border border-current shrink-0">
-                                {relatedChange ? relatedChange.status : card.statusLabel}
-                              </span>
-                            </div>
+                              <div
+                                className={`px-3.5 py-2 flex items-center justify-between gap-2 font-semibold border-b border-border ${
+                                  card.tone === "danger"
+                                    ? "bg-destructive/15 text-destructive"
+                                    : card.tone === "warn"
+                                      ? "bg-signal/25 text-foreground"
+                                      : "bg-success/15 text-success"
+                                }`}
+                              >
+                                <span className="flex items-center gap-1.5 font-display uppercase">
+                                  {card.tone === "danger" ? (
+                                    <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                  ) : card.tone === "warn" ? (
+                                    <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+                                  ) : (
+                                    <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                  )}
+                                  <span>{card.title}</span>
+                                </span>
+                                <span className="font-mono text-[11px] px-1.5 py-0.5 rounded-[2px] border border-current shrink-0">
+                                  {relatedChange ? relatedChange.status : card.statusLabel}
+                                </span>
+                              </div>
 
-                            <div className="p-3.5 space-y-2.5">
-                              <ul className="space-y-1 text-foreground">
-                                {card.details.map((line, i) => (
-                                  <li key={i}>• {line}</li>
-                                ))}
-                              </ul>
+                              <div className="p-3.5 space-y-2.5">
+                                <ul className="space-y-1 text-foreground">
+                                  {card.details.map((line, i) => (
+                                    <li key={i}>• {line}</li>
+                                  ))}
+                                </ul>
 
-                              {(card.kind === "PLAN_SUMMARY" || card.kind === "DESIGN_BRIEF") && (
-                                <div className="pt-2.5 border-t border-border flex flex-wrap gap-2">
-                                  <Link
-                                    href={`${basePath}/design`}
-                                    className="inline-flex min-h-[36px] items-center rounded-[2px] border border-border-strong bg-surface px-2.5 py-1 text-xs font-semibold text-foreground hover:border-ink focus-visible:outline-2 focus-visible:outline-ring"
-                                  >
-                                    Buka Tugas Design
-                                  </Link>
-                                  <Link
-                                    href={`${basePath}/approval`}
-                                    className="inline-flex min-h-[36px] items-center rounded-[2px] border border-border-strong bg-surface px-2.5 py-1 text-xs font-semibold text-foreground hover:border-ink focus-visible:outline-2 focus-visible:outline-ring"
-                                  >
-                                    Buka Approval
-                                  </Link>
-                                  <Link
-                                    href={`${basePath}/landing`}
-                                    className="inline-flex min-h-[36px] items-center rounded-[2px] border border-border-strong bg-surface px-2.5 py-1 text-xs font-semibold text-foreground hover:border-ink focus-visible:outline-2 focus-visible:outline-ring"
-                                  >
-                                    Buka Landing &amp; QR
-                                  </Link>
-                                </div>
-                              )}
-
-                              {relatedChange &&
-                                (relatedChange.status === "PENDING" ||
-                                  relatedChange.status === "CONFLICT") && (
-                                  <div className="pt-2.5 border-t border-border flex flex-wrap items-center justify-between gap-2">
-                                    {persona === "OWNER" ? (
-                                      <div className="flex items-center gap-2">
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            void handleResolveProposedChange(relatedChange, "APPROVED")
-                                          }
-                                          className="neo-btn min-h-[38px] bg-primary px-3 py-1 text-xs font-bold text-primary-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                                        >
-                                          Setujui Perubahan
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            void handleResolveProposedChange(relatedChange, "REJECTED")
-                                          }
-                                          className="min-h-[38px] rounded-[2px] border border-border-strong bg-surface px-3 py-1 text-xs font-semibold text-foreground hover:border-ink focus-visible:outline-2 focus-visible:outline-ring"
-                                        >
-                                          Tolak
-                                        </button>
-                                      </div>
-                                    ) : (
-                                      <div className="flex items-center gap-2">
-                                        <span className="text-muted-foreground">
-                                          Keputusan dipegang Owner.
-                                        </span>
-                                        {mode === "demo" && (
-                                          <button
-                                            type="button"
-                                            onClick={() => setPersona("OWNER")}
-                                            className="underline font-bold text-primary focus-visible:outline-2 focus-visible:outline-ring"
-                                          >
-                                            Switch ke Owner
-                                          </button>
-                                        )}
-                                      </div>
-                                    )}
+                                {(card.kind === "PLAN_SUMMARY" || card.kind === "DESIGN_BRIEF") && (
+                                  <div className="pt-2.5 border-t border-border flex flex-wrap gap-2">
+                                    <Link
+                                      href={`${basePath}/design`}
+                                      className="inline-flex min-h-[40px] sm:min-h-[36px] items-center rounded-[2px] border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-foreground hover:border-ink focus-visible:outline-2 focus-visible:outline-ring"
+                                    >
+                                      Buka Tugas Design
+                                    </Link>
+                                    <Link
+                                      href={`${basePath}/approval`}
+                                      className="inline-flex min-h-[40px] sm:min-h-[36px] items-center rounded-[2px] border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-foreground hover:border-ink focus-visible:outline-2 focus-visible:outline-ring"
+                                    >
+                                      Buka Approval
+                                    </Link>
+                                    <Link
+                                      href={`${basePath}/landing`}
+                                      className="inline-flex min-h-[40px] sm:min-h-[36px] items-center rounded-[2px] border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-foreground hover:border-ink focus-visible:outline-2 focus-visible:outline-ring"
+                                    >
+                                      Buka Landing &amp; QR
+                                    </Link>
                                   </div>
                                 )}
+
+                                {relatedChange &&
+                                  (relatedChange.status === "PENDING" ||
+                                    relatedChange.status === "CONFLICT") && (
+                                    <div className="pt-2.5 border-t border-border flex flex-wrap items-center justify-between gap-2">
+                                      {caps.canApprove ? (
+                                        <div className="flex items-center gap-2">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              void handleResolveProposedChange(relatedChange, "APPROVED")
+                                            }
+                                            className="neo-btn min-h-[40px] sm:min-h-[36px] bg-primary px-3 py-1 text-xs font-bold text-primary-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                                          >
+                                            Setujui Perubahan
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              void handleResolveProposedChange(relatedChange, "REJECTED")
+                                            }
+                                            className="min-h-[40px] sm:min-h-[36px] rounded-[2px] border border-border-strong bg-surface px-3 py-1 text-xs font-semibold text-foreground hover:border-ink focus-visible:outline-2 focus-visible:outline-ring"
+                                          >
+                                            Tolak
+                                          </button>
+                                        </div>
+                                      ) : (
+                                        <div className="flex items-center gap-2">
+                                          <span className="text-muted-foreground">
+                                            Keputusan dipegang Owner / Admin.
+                                          </span>
+                                          {mode === "demo" && (
+                                            <button
+                                              type="button"
+                                              onClick={() => setPersona("OWNER")}
+                                              className="underline font-bold text-primary focus-visible:outline-2 focus-visible:outline-ring"
+                                            >
+                                              Switch ke Owner
+                                            </button>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </article>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </article>
+                </div>
               );
             })
           )}
+
+          {sending && (
+            <div className="flex justify-start" aria-live="polite">
+              <div className="rounded-[2px] border border-primary/35 bg-surface px-4 py-3 text-xs font-mono text-muted-foreground flex items-center gap-2">
+                <Bot className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
+                <span>Showcaller sedang memeriksa guardrail dan menyusun respons...</span>
+              </div>
+            </div>
+          )}
+
+          <div ref={messagesEndRef} />
         </div>
 
-        {/* Ideation Quick Prompts + Input */}
-        <div className="border-t border-border bg-surface p-3.5 space-y-2.5 shrink-0">
+        {/* Composer Bar */}
+        <div className="border-t border-border bg-surface px-4 sm:px-5 py-3 space-y-2.5 shrink-0">
           {errorMsg && (
             <div
               role="alert"
@@ -807,7 +702,7 @@ export default function ChatWorkspacePage() {
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-muted-foreground">
-                Ketik brief campaign bebas (produk, promo, kuota, durasi, budget).
+                Kirim brief campaign atau tanya status margin dan jadwal.
               </span>
               <button
                 type="button"
@@ -826,9 +721,9 @@ export default function ChatWorkspacePage() {
                     type="button"
                     disabled={sending}
                     onClick={() => void handleSend(q)}
-                    className="min-h-[38px] shrink-0 rounded-[2px] border border-border-strong bg-background px-3 py-1 text-xs font-medium text-foreground hover:border-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+                    className="min-h-[40px] sm:min-h-[36px] shrink-0 rounded-[2px] border border-border-strong bg-background px-3 py-1 text-xs font-medium text-foreground hover:border-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
                   >
-                    {q.length > 42 ? `${q.slice(0, 42)}...` : q}
+                    {q.length > 44 ? `${q.slice(0, 44)}...` : q}
                   </button>
                 ))}
               </div>
@@ -842,17 +737,20 @@ export default function ChatWorkspacePage() {
             }}
             className="flex gap-2"
           >
+            <label htmlFor="chat-composer-input" className="sr-only">
+              Pesan brief campaign ke Showcaller
+            </label>
             <input
+              id="chat-composer-input"
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              aria-label="Pesan brief campaign ke Showcaller"
               placeholder={
                 mode === "demo"
-                  ? `Tulis brief campaign atau instruksi sebagai ${persona}...`
-                  : "Tulis brief campaign atau instruksi..."
+                  ? `Tulis pesan di room sebagai ${actorName}...`
+                  : "Tulis brief campaign atau pesan ke tim..."
               }
-              className="flex-1 min-w-0 min-h-[44px] sm:min-h-[40px] rounded-[2px] border border-border-strong bg-input px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
+              className="flex-1 min-w-0 min-h-[44px] sm:min-h-[40px] rounded-[2px] border border-border-strong bg-input px-3 py-2 text-base sm:text-sm text-foreground focus:outline-none focus:border-primary"
             />
             <button
               type="submit"
@@ -866,20 +764,60 @@ export default function ChatWorkspacePage() {
         </div>
       </section>
 
-      {/* Right Column: Live Trace & Context */}
-      <aside className="hidden lg:flex lg:col-span-4 flex-col border-l border-border bg-surface min-h-0">
-        {rightPanelContent}
-      </aside>
+      {/* Right Column: Live Trace & Brand Context (Desktop) */}
+      {desktopInspectorOpen && (
+        <aside className="hidden lg:flex w-80 xl:w-96 shrink-0 flex-col border-l border-border min-h-0">
+          {inspectorContent}
+        </aside>
+      )}
 
+      {/* Mobile Drawer: Campaign Rooms */}
+      {mobileRoomsOpen && (
+        <div
+          className="fixed inset-0 z-50 lg:hidden bg-black/50 flex justify-start"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMobileRoomsOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Daftar Room Campaign"
+            className="w-full max-w-sm bg-surface h-full flex flex-col border-r border-border-strong"
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
+              <span className="text-xs font-mono font-bold text-foreground">
+                ROOM CAMPAIGN
+              </span>
+              <button
+                type="button"
+                aria-label="Tutup daftar room"
+                onClick={() => setMobileRoomsOpen(false)}
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[2px] text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0">{sidebarContent}</div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Drawer: Live Trace & Context */}
       {mobileRightOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden bg-black/50 flex justify-end">
+        <div
+          className="fixed inset-0 z-50 lg:hidden bg-black/50 flex justify-end"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMobileRightOpen(false);
+          }}
+        >
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Panel Showcaller Trace"
             className="w-full max-w-md bg-surface h-full flex flex-col border-l border-border-strong"
           >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
               <span className="text-xs font-mono font-bold flex items-center gap-1.5 text-foreground">
                 <Database className="h-4 w-4 text-primary" aria-hidden="true" />
                 <span>SHOWCALLER TRACE</span>
@@ -888,12 +826,221 @@ export default function ChatWorkspacePage() {
                 type="button"
                 aria-label="Tutup panel trace"
                 onClick={() => setMobileRightOpen(false)}
-                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-[2px] text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[2px] text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
-            <div className="flex-1 min-h-0">{rightPanelContent}</div>
+            <div className="flex-1 min-h-0">{inspectorContent}</div>
+          </div>
+        </div>
+      )}
+
+      {/* Campaign Command Sheet Drawer */}
+      {commandSheetOpen && activeCampaign && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex justify-end"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setCommandSheetOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Ringkasan Campaign"
+            className="w-full max-w-lg bg-surface h-full flex flex-col border-l border-border-strong"
+          >
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-border shrink-0">
+              <div className="min-w-0">
+                <p className="font-mono text-[11px] uppercase text-muted-foreground">
+                  Campaign Command Sheet
+                </p>
+                <h2 className="font-display text-base font-bold text-foreground truncate">
+                  {activeCampaign.title}
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup ringkasan campaign"
+                onClick={() => setCommandSheetOpen(false)}
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[2px] text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
+              <div className="rounded-[2px] border border-border-strong bg-background p-4 grid grid-cols-2 gap-3 tabular-nums">
+                <div>
+                  <span className="font-mono text-muted-foreground uppercase">Status</span>
+                  <p className="font-mono font-bold text-foreground mt-0.5">
+                    {activeStatusMeta.label}
+                  </p>
+                </div>
+                <div>
+                  <span className="font-mono text-muted-foreground uppercase">Budget</span>
+                  <p className="font-mono font-bold text-foreground mt-0.5">
+                    {fmtIdr(activeCampaign.budgetIdr)}
+                  </p>
+                </div>
+                <div>
+                  <span className="font-mono text-muted-foreground uppercase">Kuota</span>
+                  <p className="font-mono font-bold text-foreground mt-0.5">
+                    {activeCampaign.quota ?? "Belum diisi"}
+                  </p>
+                </div>
+                <div>
+                  <span className="font-mono text-muted-foreground uppercase">Periode</span>
+                  <p className="font-mono font-bold text-foreground mt-0.5">
+                    {activeCampaign.periodDays ? `${activeCampaign.periodDays} hari` : "Belum diisi"}
+                  </p>
+                </div>
+              </div>
+
+              {/* Design Tasks */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-mono uppercase font-bold text-muted-foreground">
+                    Tugas Design ({campDesignTasks.length})
+                  </h3>
+                  <Link
+                    href={`${basePath}/design`}
+                    className="font-mono text-primary underline underline-offset-4"
+                  >
+                    Buka Tugas Design
+                  </Link>
+                </div>
+                {campDesignTasks.length === 0 ? (
+                  <p className="text-muted-foreground">Belum ada tugas design untuk campaign ini.</p>
+                ) : (
+                  <div className="divide-y divide-border border border-border rounded-[2px] bg-background">
+                    {campDesignTasks.map((dt) => (
+                      <div key={dt.id} className="p-3 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-foreground truncate">{dt.brief.keyMessage}</p>
+                          <p className="font-mono text-muted-foreground">
+                            {dt.targetPlatform.toUpperCase()} ({dt.targetRatio}) · v{dt.currentVersion}
+                          </p>
+                        </div>
+                        <span className="font-mono text-[11px] px-2 py-0.5 rounded-[2px] border border-border-strong bg-surface shrink-0">
+                          {dt.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Content Items & Approval */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-mono uppercase font-bold text-muted-foreground">
+                    Konten &amp; Approval ({campItems.length})
+                  </h3>
+                  {!caps.isDesignerOnly && (
+                    <Link
+                      href={`${basePath}/approval`}
+                      className="font-mono text-primary underline underline-offset-4"
+                    >
+                      Buka Approval
+                    </Link>
+                  )}
+                </div>
+                {campItems.length === 0 ? (
+                  <p className="text-muted-foreground">Belum ada draf konten untuk campaign ini.</p>
+                ) : (
+                  <div className="divide-y divide-border border border-border rounded-[2px] bg-background">
+                    {campItems.map((ci) => (
+                      <div key={ci.id} className="p-3 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-foreground truncate">{ci.title}</p>
+                          <p className="font-mono text-muted-foreground uppercase">
+                            {ci.platform} · v{ci.version}
+                          </p>
+                        </div>
+                        <span className="font-mono text-[11px] px-2 py-0.5 rounded-[2px] border border-border-strong bg-surface shrink-0">
+                          {ci.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Landing Page */}
+              {!caps.isDesignerOnly && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-mono uppercase font-bold text-muted-foreground">
+                      Halaman Promo &amp; QR ({campLandingPages.length})
+                    </h3>
+                    <Link
+                      href={`${basePath}/landing`}
+                      className="font-mono text-primary underline underline-offset-4"
+                    >
+                      Buka Landing &amp; Leads
+                    </Link>
+                  </div>
+                  {campLandingPages.length === 0 ? (
+                    <p className="text-muted-foreground">Belum ada halaman promo publik.</p>
+                  ) : (
+                    <div className="divide-y divide-border border border-border rounded-[2px] bg-background">
+                      {campLandingPages.map((lp) => (
+                        <div key={lp.id} className="p-3 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-foreground truncate">{lp.title}</p>
+                            <p className="font-mono text-muted-foreground">
+                              Voucher {lp.voucherCode} · {lp.isPublished ? "PUBLISHED" : "DRAFT"}
+                            </p>
+                          </div>
+                          <Link
+                            href={`/p/${lp.slug}`}
+                            target="_blank"
+                            className="inline-flex items-center gap-1 font-mono font-semibold text-primary hover:underline shrink-0"
+                          >
+                            <span>Buka</span>
+                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                          </Link>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Archive / Restore Room */}
+              {caps.canViewSensitiveFinance && (
+                <div className="border-t border-border pt-4 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="font-semibold text-foreground">Status Room Campaign</p>
+                    <p className="text-muted-foreground">
+                      Arsipkan room ke section Evaluasi &amp; Arsip atau aktifkan kembali.
+                    </p>
+                  </div>
+                  {activeCampaign.status === "SELESAI" ? (
+                    <button
+                      type="button"
+                      disabled={updatingCampStatus}
+                      onClick={() => void handleToggleCampaignArchive("DRAFT_BRIEF")}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[2px] border border-border-strong bg-surface px-3 py-1.5 font-semibold text-foreground hover:border-ink disabled:opacity-50 shrink-0 focus-visible:outline-2 focus-visible:outline-ring"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Aktifkan Kembali</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={updatingCampStatus}
+                      onClick={() => void handleToggleCampaignArchive("SELESAI")}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[2px] border border-border-strong bg-surface px-3 py-1.5 font-semibold text-foreground hover:border-ink disabled:opacity-50 shrink-0 focus-visible:outline-2 focus-visible:outline-ring"
+                    >
+                      <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Arsipkan Room</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

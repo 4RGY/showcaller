@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { DynamicFavicon } from "@/components/DynamicFavicon";
 
 interface ThemeTransitionContextValue {
@@ -29,7 +29,7 @@ type DocumentWithVT = Document & {
 };
 
 function buildVenomWavePolygon(originX: number, originY: number, radius: number): string {
-  const pointsCount = 72;
+  const pointsCount = 32;
   const pts: string[] = [];
 
   for (let i = 0; i < pointsCount; i++) {
@@ -135,14 +135,17 @@ export function ThemeTransitionProvider({ children }: { children: React.ReactNod
     [applyThemeDom, isTransitioning]
   );
 
+  const contextValue = useMemo(
+    () => ({
+      dark,
+      isTransitioning,
+      toggleTheme,
+    }),
+    [dark, isTransitioning, toggleTheme]
+  );
+
   return (
-    <ThemeTransitionContext.Provider
-      value={{
-        dark,
-        isTransitioning,
-        toggleTheme,
-      }}
-    >
+    <ThemeTransitionContext.Provider value={contextValue}>
       <DynamicFavicon />
       {children}
     </ThemeTransitionContext.Provider>
